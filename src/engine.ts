@@ -165,6 +165,12 @@ function prepareSector(previous: Run, chapter: number, turn: number): State {
     ...(node.kind === 'reserve' && has('reserve')
       ? { output: (node.output ?? 5) + 2 }
       : {}),
+    ...(node.kind === 'radio' && has('radio')
+      ? { demand: Math.max(1, (node.demand ?? 1) - 1) }
+      : {}),
+    ...(node.kind === 'housing' && has('lighting')
+      ? { demand: Math.max(1, (node.demand ?? 2) - 1) }
+      : {}),
     active: node.active ?? node.kind !== 'reserve',
     rotation: node.rotation ?? 0,
     priority: node.priority ?? 1,
@@ -229,7 +235,11 @@ export function newGame(settings: GameSettings): State {
       fuel: 0,
       parts: 0,
       actions: 3,
-      stability: clamp(100 + DIFFICULTIES[settings.difficulty].stability),
+      stability: clamp(
+        100 +
+          DIFFICULTIES[settings.difficulty].stability +
+          (settings.mode === 'crisis' ? (mix(settings.seed) % 7) - 3 : 0),
+      ),
       trust: 62,
       hospitalOut: 0,
       nodes: [],
@@ -479,14 +489,6 @@ function resolve(state: State) {
         )
     }
   }
-  if (has('radio')) {
-    const radio = run.nodes.find((node) => node.kind === 'radio')
-    if (radio) radio.demand = Math.max(1, (radio.demand ?? 1) - 1)
-  }
-  if (has('lighting')) {
-    const housing = run.nodes.find((node) => node.kind === 'housing')
-    if (housing) housing.demand = Math.max(1, (housing.demand ?? 2) - 1)
-  }
   if (has('fuse')) {
     const hot = run.lines.find(
       (line) => line.heat >= 2 && !line.damaged && line.enabled,
@@ -503,8 +505,14 @@ function resolve(state: State) {
   const awake = (id: string) => network.powered.includes(id)
   if (selected) {
     if (!selected.requirePowered || awake(selected.requirePowered)) {
+      // Story rewards help, but cannot by themselves outrun the city wearing
+      // down. Costs keep their full weight.
+      const damp = (value: number | undefined) =>
+        value && value > 0 ? Math.floor(value / 2) : (value ?? 0)
       economy(run, {
         ...selected,
+        stability: damp(selected.stability),
+        trust: damp(selected.trust),
         fuel: selected.requirePowered ? Math.max(0, selected.fuel ?? 0) : 0,
         parts: selected.requirePowered ? Math.max(0, selected.parts ?? 0) : 0,
       })
@@ -514,6 +522,26 @@ function resolve(state: State) {
           turn: run.turn + selected.delayed.in,
         })
     } else {
+      if (selected.demand) {
+        const node = run.nodes.find(
+          (entry) => entry.id === selected.demand?.target,
+        )
+        if (node)
+          node.demand = Math.max(
+            1,
+            (node.demand ?? 0) - selected.demand.delta,
+          )
+      }
+      if (selected.output) {
+        const node = run.nodes.find(
+          (entry) => entry.id === selected.output?.target,
+        )
+        if (node)
+          node.output = Math.max(
+            0,
+            (node.output ?? 0) - selected.output.delta,
+          )
+      }
       economy(run, { stability: -3, trust: -2 })
     }
   } else {
@@ -525,22 +553,47 @@ function resolve(state: State) {
   const missed = (id: string) =>
     !awake(id) && run.nodes.some((node) => node.id === id)
   const failurePenalty =
-    state.difficulty === 'hard' ? 2 : state.difficulty === 'easy' ? 0 : 1
+    state.difficulty === 'hard' ? 3 : state.difficulty === 'easy' ? 1 : 2
+  const unshieldedThreats = threats.filter(
+    (id) => !shielded.includes(id),
+  ).length
+  const coverage = network.demand
+    ? network.supplied / network.demand
+    : 1
   const outages =
     (missed('hospital') ? 5 + state.hospitalOut * 2 : 0) +
-    (missed('water') ? 3 : 0) +
+    (missed('water') ? 4 : 0) +
     (missed('housing') ? 2 : 0) +
+    (missed('radio') && run.chapter > 0 ? 2 : 0) +
     (missed('shelter') && run.chapter > 0 ? 1 : 0)
+  const warehouseFuel = !awake('warehouse')
+    ? 0
+    : has('warehouse')
+      ? Number(run.turn % 2 === 0)
+      : Number(run.turn % 3 === 1)
+  const allServed = network.demand > 0 && network.supplied >= network.demand
+  const attrition =
+    state.difficulty === 'hard' ? 5 : state.difficulty === 'easy' ? 1 : 2
   economy(run, {
     stability:
-      (critical ? 2 : 0) - outages - network.tripped.length * failurePenalty,
+      (critical ? 2 : 0) +
+      (allServed ? 1 : 0) -
+      outages -
+      network.tripped.length * failurePenalty -
+      unshieldedThreats * 2 -
+      (coverage < 1 ? 2 : 0) -
+      attrition,
     trust:
-      (awake('housing') ? 1 : -1) +
+      (awake('housing') ? 1 : -2) +
       (awake('radio') ? 1 : 0) -
-      Number(missed('hospital')),
-    fuel: awake('warehouse') ? 1 + Number(has('warehouse')) : 0,
+      Number(missed('hospital')) -
+      (coverage < 0.7 ? 1 : 0),
+    fuel: warehouseFuel,
     parts:
-      awake('warehouse') && (run.turn % 2 === 1 || run.trust >= 80) ? 1 : 0,
+      awake('warehouse') &&
+      (run.turn % 2 === 1 || run.trust >= 85)
+        ? 1
+        : 0,
   })
   if (run.turn % 6 === 4 && run.trust >= 78) economy(run, { fuel: 1, parts: 1 })
   const forecast: Forecast = {
@@ -601,7 +654,6 @@ export function commit(state: State): State {
     const original = state.nodes.find((entry) => entry.id === node.id)!
     node.protected = false
     node.output = original.output
-    node.demand = original.demand
     node.charge = forecast.charge[node.id] ?? node.charge
   }
   const awake = (id: string) => forecast.powered.includes(id)

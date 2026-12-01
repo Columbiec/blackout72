@@ -69,20 +69,25 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
   )
   const loads = Object.fromEntries(lines.map((line) => [line.id, 0]))
   const used = new Set<string>()
+  const supplied = new Map<string, number>()
   const discharged = new Set<string>()
   const powered: string[] = []
   const batteryServed: string[] = []
   let fuelSpent = 0
   let generated = 0
 
-  const fuelCost = (id: string) => {
-    if (used.has(id)) return 0
+  // Fuel is burned per five units actually delivered, so a lightly loaded
+  // generator is cheaper to run. A source that delivers nothing costs nothing.
+  const fuelCost = (id: string, amount: number) => {
     const node = nodeById.get(id)
-    return node?.kind === 'generator' &&
-      state.upgrades.includes('efficiency') &&
-      state.turn % 3 === 0
-      ? 0
-      : 1
+    if (!node) return 0
+    if (node.kind === 'generator') {
+      if (state.upgrades.includes('efficiency') && state.turn % 3 === 0) return 0
+    } else if (node.kind !== 'reserve') {
+      return 0
+    }
+    const before = supplied.get(id) ?? 0
+    return Math.ceil((before + amount) / 5) - Math.ceil(before / 5)
   }
 
   function route(target: string, amount: number, from: Set<string>) {
@@ -116,17 +121,18 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
   const eligible = (amount: number) =>
     new Set(
       sources
+        .filter((node) => (remaining.get(node.id) ?? 0) >= amount)
         .filter(
           (node) =>
-            (remaining.get(node.id) ?? 0) >= amount &&
-            fuelSpent + fuelCost(node.id) <= state.fuel,
+            fuelSpent + fuelCost(node.id, amount) <= state.fuel,
         )
         .map((node) => node.id),
     )
 
   function draw(id: string, amount: number) {
-    fuelSpent += fuelCost(id)
+    fuelSpent += fuelCost(id, amount)
     used.add(id)
+    supplied.set(id, (supplied.get(id) ?? 0) + amount)
     remaining.set(id, (remaining.get(id) ?? 0) - amount)
     generated += amount
   }

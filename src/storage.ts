@@ -226,6 +226,10 @@ export function saveGame(state: State) {
   return write(SAVE, exportGame(state))
 }
 
+export function exportAnalytics(): string {
+  return read(ANALYTICS) ?? '[]'
+}
+
 export function clearGame() {
   try {
     localStorage.removeItem(SAVE)

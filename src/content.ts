@@ -116,7 +116,7 @@ export const DIFFICULTIES: Record<
     label: t('Красный уровень', 'Red alert'),
     fuel: -2,
     parts: -2,
-    stability: -10,
+    stability: 0,
   },
 }
 
@@ -226,7 +226,7 @@ export const CHAPTERS: Chapter[] = [
     size: 6,
     goals: ['hospital', 'housing'],
     weather: 'clear',
-    fuel: 10,
+    fuel: 14,
     parts: 7,
     nodes: [
       node('generator', 'generator', 2, 1, { active: false }),
@@ -507,8 +507,8 @@ const crises = [
     'triage',
     'Последний пациент',
     'One Last Patient',
-    'Хирург просит запустить второй операционный стол. На один ход больнице потребуется дополнительная единица энергии.',
-    'The surgeon asks to open a second operating table. The hospital will need one extra unit of power for this shift.',
+    'Хирург просит запустить второй операционный стол. С этого момента больнице потребуется дополнительная единица энергии.',
+    'The surgeon asks to open a second operating table. From now on the hospital will need one extra unit of power.',
     [
       choice(
         'Открыть операционную',
@@ -608,7 +608,7 @@ const crises = [
     'Тёмный проспект',
     'The Unlit Avenue',
     'Жители перекрыли проспект и требуют включить свет. Можно сократить вечернюю нагрузку по договорённости с домами.',
-    'Residents block the avenue and demand lights. The block captains can agree to switch off shared equipment for this shift.',
+    'Residents block the avenue and demand lights. The block captains can agree to keep shared equipment switched off.',
     [
       choice(
         'Договориться о лимите',
@@ -1788,8 +1788,8 @@ export const UPGRADES: ProgressItem[] = [
     'warehouse',
     'Складской резерв',
     'Depot Stockpile',
-    'Получите 2 запчасти при смене сектора. Работающий склад даёт ещё 1 топливо за ход.',
-    'Gain 2 parts at each sector change. A powered depot yields 1 extra fuel per shift.',
+    'Получите 2 запчасти при смене сектора. Работающий склад даёт дополнительное топливо раз в два хода.',
+    'Gain 2 parts at each sector change. A powered depot yields extra fuel every other shift.',
   ),
   progress(
     'radar',
@@ -1962,8 +1962,8 @@ export function makeChapter(
     if (item.bPort !== undefined) item.bPort = mapPort(item.bPort)
   }
 
-  chapter.fuel += ((hash >>> 3) % 3) - 1
-  chapter.parts += ((hash >>> 5) % 3) - 1
+  chapter.fuel = Math.max(3, chapter.fuel + ((hash >>> 3) % 5) - 2)
+  chapter.parts = Math.max(3, chapter.parts + ((hash >>> 5) % 5) - 2)
   chapter.schedule = chapter.schedule.map((options, turn) => {
     const eventIndex = seedHash(`${hash}:${turn}`) % options.length
     return [

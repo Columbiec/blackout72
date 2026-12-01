@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111918" />
+    <meta name="description" content="Keep the city alive. A turn-based survival strategy about restoring power during a 72-hour blackout." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="BLACKOUT 72" />
+    <meta property="og:description" content="Keep the city alive. One decision at a time." />
+    <meta property="og:image" content="./media/social-preview.jpg" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>BLACKOUT 72 — Emergency Dispatch</title>
+    <style>
+      #boot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#111918;color:#e2e8de;font:14px/1.5 "SFMono-Regular",Consolas,monospace;transition:opacity .45s ease,visibility .45s}
+      #boot[data-ready]{opacity:0;visibility:hidden}
+      .boot-box{width:min(22rem,80vw);display:grid;gap:1.4rem}
+      .boot-logo{display:flex;align-items:center;gap:.8rem;color:#eac178;font:700 1.5rem/1 "Arial Narrow",Arial,sans-serif;letter-spacing:-.04em}
+      .boot-logo i{display:grid;place-items:center;width:2.6rem;height:2.6rem;border:1px solid #eac178;font-style:normal;font-size:1.1rem;letter-spacing:0}
+      .boot-logo b{color:#e2e8de;font-weight:700}
+      .boot-rule{height:1px;background:#344441;position:relative;overflow:hidden}
+      .boot-rule::after{content:"";position:absolute;inset:0;background:#eac178;transform-origin:left;animation:boot-scan 1.4s cubic-bezier(.4,0,.2,1) infinite}
+      .boot-status{display:flex;justify-content:space-between;gap:1rem;color:#82948a;font-size:.7rem;letter-spacing:.04em;text-transform:uppercase}
+      .boot-status b{color:#94c2ae;font-weight:500}
+      @keyframes boot-scan{0%{transform:scaleX(0)}55%{transform:scaleX(.72)}100%{transform:scaleX(1);opacity:0}}
+      @media (prefers-reduced-motion:reduce){.boot-rule::after{animation:none;transform:scaleX(.6)}}
+    </style>
+  </head>
+  <body>
+    <div id="boot" role="status" aria-live="polite">
+      <div class="boot-box">
+        <div class="boot-logo"><i>B72</i><span>BLACKOUT <b>72</b></span></div>
+        <div class="boot-rule"></div>
+        <div class="boot-status"><span>Emergency dispatch</span><b>Linking grid…</b></div>
+      </div>
+    </div>
+    <div id="root"></div>
+    <noscript>BLACKOUT 72 requires JavaScript. Для BLACKOUT 72 требуется JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
