@@ -32,8 +32,8 @@ npm run balance -- 6
 
 ## Публикация
 
-- GitHub Pages. В настройках Pages выберите GitHub Actions. Workflow `.github/workflows/pages.yml` собирает и публикует `dist/` из `main`.
-- Cloudflare Pages. Подключите Git-репозиторий, выберите ветку `main`, команду `npm run build` и каталог вывода `dist`. Для ручной публикации сборки используйте `npx wrangler pages deploy dist` после входа в аккаунт Cloudflare.
+- GitHub Pages. Публичная сборка: https://columbiec.github.io/blackout72/. Workflow `.github/workflows/pages.yml` собирает и публикует `dist/` из `main`.
+- Cloudflare Pages. Необязательное зеркало. Требуется повторный `npx wrangler login` с правом `pages:write`; после этого: `npx wrangler pages deploy dist --project-name blackout72`.
 - Игра находится в корне сайта, ванпейджер доступен по пути `onepager.html`. После публикации откройте обе страницы в приватном окне и запустите смену.
 
 ## Материалы
@@ -42,3 +42,4 @@ npm run balance -- 6
 - [Архитектура](ARCHITECTURE.md) и [решения](DECISIONS.md)
 - [Рынок Steam](COMMERCIAL_ANALYSIS.md) и [шестимесячный план](DEVELOPMENT_PLAN.md)
 - [Материалы для GamesUp42](SUBMISSION.md), [использование AI](AI_USAGE.md), [происхождение ассетов](ASSET_LICENSES.md)
+- [Скриншоты](public/media/screenshots/), [key art](public/media/key-art.webp), [капсула Steam](public/media/steam-main-capsule.jpg)

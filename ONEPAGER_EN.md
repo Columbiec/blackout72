@@ -6,7 +6,7 @@
 
 A geomagnetic storm has shut down the city. Help is 72 hours away. Until it arrives, hospitals, water pumps, and radio links depend on how you route the remaining power.
 
-**Turn-based tactics and survival · 4 sectors · 24 turns · RU / EN.** First-playthrough target: 35–50 minutes. Independent playtesting is pending.
+**Turn-based tactics and survival · 4 sectors · 24 turns · 47 events · RU / EN.** First-playthrough target: 35–50 minutes. Independent playtesting is pending.
 
 ![Key art. The city during the geomagnetic storm.](public/media/key-art.webp)
 
@@ -26,6 +26,8 @@ For players aged 16+ who enjoy compact tactics and resource management. Reproduc
 
 Months 1–2: core loop, playtesting, and first city. 3–4: second city, artwork, and sound. 5–6: demo, balance, localization, and release. Target: 60–120 minutes per city campaign.
 
-[Play in your browser ↗](./) · [Download PDF](public/media/blackout72-onepager-en.pdf)
+[Play in your browser ↗](https://columbiec.github.io/blackout72/)
+
+https://columbiec.github.io/blackout72/ · [Download PDF](public/media/blackout72-onepager-en.pdf)
 
 TypeScript · React · SVG · Vite · Web Audio
