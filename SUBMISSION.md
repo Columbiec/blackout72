@@ -13,7 +13,7 @@
 | Доступный контент, минут | Четыре сектора, 24 хода. Цель первого прохождения — 35–50 минут. Число для анкеты следует взять из внешнего плейтеста с замером активного времени. |
 | Полная версия, месяцев | 6. Два производственных сотрудника и подрядчики. [План](DEVELOPMENT_PLAN.md). |
 | Ссылка на веб-прототип | https://columbiec.github.io/blackout72/ |
-| Ссылка на ванпейджер | [RU](https://columbiec.github.io/blackout72/onepager.html) · [EN](https://columbiec.github.io/blackout72/onepager-en.html). PDF лежат в `public/media/`. |
+| Ссылка на ванпейджер | [RU](https://columbiec.github.io/blackout72/onepager.html) · [EN](https://columbiec.github.io/blackout72/onepager-en.html) · [PDF RU](https://columbiec.github.io/blackout72/media/blackout72-onepager-ru.pdf) · [PDF EN](https://columbiec.github.io/blackout72/media/blackout72-onepager-en.pdf). |
 | Ссылка на исходный код | https://github.com/Columbiec/blackout72 |
 | Используемые AI-инструменты | OpenAI Codex и его субагенты, OpenCode (DeepSeek V4.1 Flash Free), OpenAI ImageGen. |
 | Как использован AI | Готовый фактологический текст ниже. |
@@ -56,3 +56,16 @@ On Steam we would position BLACKOUT 72 as a compact, combat-free tactics game bu
 | 25–36 | Радиозапрос, выбор, подтверждение хода | «Три часа на одно решение» |
 | 36–45 | Другая карта и новая угроза, аккумулятор или ремонт | «Каждая смена меняет сеть» |
 | 45–50 | Название и призыв запустить игру | «BLACKOUT 72 · Играть в браузере» |
+
+## Проверка публикации
+
+1 декабря 2026 года публичная сборка открыта в чистом профиле браузера: главное меню, кампания и режим «Новый кризис» запускаются, ошибок в консоли нет. Проверены ответы сервера:
+
+| Страница | Код |
+|---|---:|
+| https://columbiec.github.io/blackout72/ | 200 |
+| https://columbiec.github.io/blackout72/onepager.html | 200 |
+| https://columbiec.github.io/blackout72/onepager-en.html | 200 |
+| https://github.com/Columbiec/blackout72 | публичный репозиторий |
+
+Cloudflare Pages не опубликован: текущий OAuth-токен Wrangler не содержит права `pages:write`. Это необязательное зеркало; для него нужен повторный вход владельца в Cloudflare.

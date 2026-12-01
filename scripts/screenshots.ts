@@ -97,6 +97,11 @@ await mobilePage.getByTestId('new-game').click()
 await mobilePage.getByTestId('new-campaign').click()
 await mobilePage.getByTestId('commit').waitFor()
 await mobilePage.waitForTimeout(500)
+await mobilePage.evaluate(() => {
+  const map = document.querySelector('.map-viewport')
+  if (map) window.scrollTo(0, map.getBoundingClientRect().top + window.scrollY - 8)
+})
+await mobilePage.waitForTimeout(400)
 await mobilePage.screenshot({ path: `${output}/06-mobile.png`, fullPage: false })
 console.log('saved 06-mobile')
 

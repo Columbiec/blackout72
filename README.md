@@ -42,4 +42,9 @@ npm run balance -- 6
 - [Архитектура](ARCHITECTURE.md) и [решения](DECISIONS.md)
 - [Рынок Steam](COMMERCIAL_ANALYSIS.md) и [шестимесячный план](DEVELOPMENT_PLAN.md)
 - [Материалы для GamesUp42](SUBMISSION.md), [использование AI](AI_USAGE.md), [происхождение ассетов](ASSET_LICENSES.md)
+- [Баланс](BALANCE.md), [отчёт о проверках](TEST_REPORT.md), [плейтест](PLAYTEST_REPORT.md), [история изменений](CHANGELOG.md)
 - [Скриншоты](public/media/screenshots/), [key art](public/media/key-art.webp), [капсула Steam](public/media/steam-main-capsule.jpg)
+
+## Публичная проверка
+
+1 декабря 2026 года сборка проверена по адресу https://columbiec.github.io/blackout72/ в чистом профиле браузера. Кампания и режим «Новый кризис» запускаются, ошибок в консоли нет. Cloudflare-зеркало не опубликовано: токену Wrangler не хватает права `pages:write`, нужен повторный вход владельца.
