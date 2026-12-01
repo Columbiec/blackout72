@@ -1,0 +1,738 @@
+import {
+  ACHIEVEMENTS,
+  CHAPTERS,
+  CRISES,
+  DIFFICULTIES,
+  UPGRADE_OFFERS,
+  makeChapter,
+  type Chapter,
+  type LineSpec,
+  type NodeSpec,
+  type Text,
+} from './content'
+import { simulateNetwork, type Forecast } from './simulation'
+
+export type { Forecast } from './simulation'
+export type Mode = 'campaign' | 'crisis'
+export type Difficulty = 'easy' | 'normal' | 'hard'
+export type Node = NodeSpec & {
+  active: boolean
+  rotation: number
+  priority: number
+  charge: number
+  batteryMode: 'auto' | 'hold' | 'discharge'
+  damaged: boolean
+  protected: boolean
+}
+export type Line = LineSpec & {
+  damaged: boolean
+  heat: number
+  protected: boolean
+}
+export type Op =
+  | {
+      type:
+        | 'toggle'
+        | 'rotate'
+        | 'repair'
+        | 'priority'
+        | 'start'
+        | 'battery'
+        | 'upgrade'
+        | 'protect'
+        | 'crew'
+      id: string
+    }
+  | { type: 'choice'; index: number }
+
+export interface GameSettings {
+  mode: Mode
+  seed: number
+  difficulty: Difficulty
+}
+interface Resources {
+  fuel?: number
+  parts?: number
+  stability?: number
+  trust?: number
+}
+interface Pending extends Resources {
+  turn: number
+  repair?: string
+}
+interface Run extends GameSettings {
+  chapter: number
+  turn: number
+  status: 'playing' | 'upgrade' | 'won' | 'lost'
+  fuel: number
+  parts: number
+  actions: number
+  stability: number
+  trust: number
+  nodes: Node[]
+  lines: Line[]
+  crisis: string
+  choice: number | null
+  upgrades: string[]
+  achievements: string[]
+  log: Text[]
+  decisions: Text[]
+  reason: Text | null
+  hospitalOut: number
+  pending: Pending[]
+  lastPowered: string[]
+  servedIds: string[]
+  stats: {
+    served: number
+    energy: number
+    fuel: number
+    accidents: number
+    repairs: number
+    reinforced: number
+  }
+  sectorStats: {
+    accidents: number
+    hospital: number
+    water: number
+    radio: number
+    perfect: number
+    fuel: number
+    shields: number
+    radar: number
+  }
+}
+export interface State extends Run {
+  chapterStart: Run
+  undoStack: Run[]
+}
+
+const tr = (ru: string, en: string): Text => ({ ru, en })
+const clamp = (n: number) => Math.max(0, Math.min(100, n))
+const cap = (current: number, minimum: number) =>
+  Math.max(minimum, Math.min(current, minimum + 4))
+const zero = () => ({
+  accidents: 0,
+  hospital: 0,
+  water: 0,
+  radio: 0,
+  perfect: 0,
+  fuel: 0,
+  shields: 0,
+  radar: 0,
+})
+const phaseActions = (upgrades: string[], turn: number) =>
+  3 + Number(upgrades.includes('mobile') && turn % 2 === 0)
+const maxBattery = (node: NodeSpec, upgrades: string[]) =>
+  (node.capacity ?? 5) + (upgrades.includes('battery') ? 3 : 0)
+
+function snapshot(state: Run | State): Run {
+  const { chapterStart, undoStack, ...run } = state as State
+  void chapterStart
+  void undoStack
+  return {
+    ...run,
+    nodes: run.nodes.map((node) => ({ ...node })),
+    lines: run.lines.map((line) => ({ ...line })),
+    upgrades: [...run.upgrades],
+    log: [...run.log],
+    decisions: [...run.decisions],
+    pending: [...run.pending],
+    stats: { ...run.stats },
+    sectorStats: { ...run.sectorStats },
+  }
+}
+
+function mix(input: number) {
+  let n = input >>> 0
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
+  return (n ^ (n >>> 16)) >>> 0
+}
+
+function chooseCrisis(spec: Chapter, turn: number) {
+  return spec.schedule[turn % 6][0]
+}
+
+function prepareSector(previous: Run, chapter: number, turn: number): State {
+  const spec = makeChapter(chapter, previous.seed, previous.mode)
+  const difficulty = DIFFICULTIES[previous.difficulty]
+  const has = (id: string) => previous.upgrades.includes(id)
+  const nodes: Node[] = spec.nodes.map((node) => ({
+    ...node,
+    ...(node.kind === 'battery'
+      ? { capacity: maxBattery(node, previous.upgrades) }
+      : {}),
+    ...(node.kind === 'reserve' && has('reserve')
+      ? { output: (node.output ?? 5) + 2 }
+      : {}),
+    active: node.active ?? node.kind !== 'reserve',
+    rotation: node.rotation ?? 0,
+    priority: node.priority ?? 1,
+    charge:
+      node.kind === 'battery'
+        ? Math.min(maxBattery(node, previous.upgrades), chapter > 0 ? 2 : 1)
+        : 0,
+    batteryMode: 'auto',
+    damaged: false,
+    protected: false,
+  }))
+  const lines: Line[] = spec.lines.map((line) => ({
+    ...line,
+    capacity:
+      line.capacity +
+      Number(has('reinforcement') && line.id === 'hospital-feed') * 2,
+    damaged: line.damaged ?? false,
+    heat: line.heat ?? 0,
+    protected: false,
+  }))
+  const state: Run = {
+    ...previous,
+    chapter,
+    turn,
+    status: 'playing',
+    nodes,
+    lines,
+    fuel:
+      cap(previous.fuel, Math.max(1, spec.fuel + difficulty.fuel)) +
+      (has('fuel') ? 3 : 0),
+    parts:
+      cap(previous.parts, Math.max(1, spec.parts + difficulty.parts)) +
+      (has('warehouse') ? 2 : 0),
+    actions: phaseActions(previous.upgrades, turn),
+    hospitalOut: 0,
+    choice: null,
+    crisis: chooseCrisis(spec, turn),
+    pending: previous.pending.filter((event) => !event.repair),
+    lastPowered: [],
+    sectorStats: zero(),
+    reason: null,
+  }
+  applyPending(state)
+  if (state.stability === 0) {
+    state.status = 'lost'
+    state.reason = tr(
+      'Отложенные последствия кризиса обрушили стабильность.',
+      'The delayed effects of a crisis collapsed stability.',
+    )
+  }
+  return { ...state, chapterStart: snapshot(state), undoStack: [] }
+}
+
+export function newGame(settings: GameSettings): State {
+  return prepareSector(
+    {
+      ...settings,
+      seed: settings.seed >>> 0,
+      chapter: 0,
+      turn: 0,
+      status: 'playing',
+      fuel: 0,
+      parts: 0,
+      actions: 3,
+      stability: clamp(100 + DIFFICULTIES[settings.difficulty].stability),
+      trust: 62,
+      hospitalOut: 0,
+      nodes: [],
+      lines: [],
+      crisis: '',
+      choice: null,
+      upgrades: [],
+      achievements: [],
+      log: [],
+      decisions: [],
+      reason: null,
+      pending: [],
+      lastPowered: [],
+      servedIds: [],
+      stats: {
+        served: 0,
+        energy: 0,
+        fuel: 0,
+        accidents: 0,
+        repairs: 0,
+        reinforced: 0,
+      },
+      sectorStats: zero(),
+    },
+    0,
+    0,
+  )
+}
+
+function economy(state: Run, effect: Resources) {
+  state.fuel = Math.max(0, state.fuel + (effect.fuel ?? 0))
+  state.parts = Math.max(0, state.parts + (effect.parts ?? 0))
+  state.stability = clamp(state.stability + (effect.stability ?? 0))
+  state.trust = clamp(state.trust + (effect.trust ?? 0))
+}
+
+function repair(state: Run, id: string) {
+  const line = state.lines.find((entry) => entry.id === id)
+  const node = state.nodes.find((entry) => entry.id === id)
+  if (line) {
+    line.damaged = false
+    line.enabled = true
+    line.heat = 0
+  }
+  if (node) node.damaged = false
+  state.stats.repairs++
+}
+
+function applyPending(state: Run) {
+  for (const effect of state.pending.filter(
+    (effect) => effect.turn <= state.turn,
+  )) {
+    if (effect.repair) {
+      repair(state, effect.repair)
+      state.log.unshift(
+        tr('Бригада вернула участок в строй.', 'Crew restored the equipment.'),
+      )
+    } else {
+      economy(state, effect)
+      state.log.unshift(
+        tr(
+          'Поступили результаты предыдущего решения.',
+          'An earlier decision took effect.',
+        ),
+      )
+    }
+  }
+  state.pending = state.pending.filter((effect) => effect.turn > state.turn)
+}
+
+function affordable(
+  state: State,
+  fuel: number,
+  parts: number,
+  actions: number,
+) {
+  const choice =
+    state.choice === null
+      ? undefined
+      : CRISES[state.crisis].choices[state.choice]
+  return (
+    state.fuel >= fuel + (choice?.fuel ? Math.max(0, -choice.fuel) : 0) &&
+    state.parts >= parts + (choice?.parts ? Math.max(0, -choice.parts) : 0) &&
+    state.actions >= actions + Math.abs(choice?.actions ?? 0)
+  )
+}
+
+export function perform(state: State, op: Op): State {
+  if (state.status !== 'playing') return state
+  const run = snapshot(state)
+  const undoStack = [...state.undoStack.slice(-39), snapshot(state)]
+  const result = () => ({ ...run, chapterStart: state.chapterStart, undoStack })
+  if (op.type === 'choice') {
+    if (state.choice === op.index) return state
+    const choice = CRISES[state.crisis].choices[op.index]
+    if (
+      !choice ||
+      !affordable(
+        { ...state, choice: null },
+        Math.max(0, -(choice.fuel ?? 0)),
+        Math.max(0, -(choice.parts ?? 0)),
+        Math.abs(choice.actions ?? 0),
+      )
+    )
+      return state
+    run.choice = op.index
+    return result()
+  }
+  const node = run.nodes.find((entry) => entry.id === op.id)
+  const line = run.lines.find((entry) => entry.id === op.id)
+  const equipment = node ?? line
+  const has = (id: string) => state.upgrades.includes(id)
+  let actions = 1
+  let parts = 0
+  switch (op.type) {
+    case 'toggle':
+      if (!line || line.damaged) return state
+      line.enabled = !line.enabled
+      break
+    case 'rotate':
+      if (node?.kind !== 'junction' || node.damaged) return state
+      node.rotation = (node.rotation + 1) % 4
+      break
+    case 'repair':
+      if (!equipment?.damaged) return state
+      parts = has('recovery') ? 1 : 2
+      repair(run, op.id)
+      break
+    case 'crew':
+      if (
+        !equipment?.damaged ||
+        run.pending.some((effect) => effect.repair === op.id) ||
+        state.turn % 6 === 5
+      )
+        return state
+      parts = 1
+      run.pending.push({ turn: run.turn + 1, repair: op.id })
+      break
+    case 'priority':
+      if (!node?.demand) return state
+      actions = 0
+      node.priority = (node.priority + 1) % 4
+      break
+    case 'start':
+      if (
+        (node?.kind !== 'generator' && node?.kind !== 'reserve') ||
+        node.damaged
+      )
+        return state
+      node.active = !node.active
+      break
+    case 'battery':
+      if (node?.kind !== 'battery' || node.damaged) return state
+      actions = 0
+      node.batteryMode =
+        node.batteryMode === 'auto'
+          ? 'hold'
+          : node.batteryMode === 'hold'
+            ? 'discharge'
+            : 'auto'
+      break
+    case 'upgrade':
+      if (!line || line.damaged || line.capacity >= 8) return state
+      actions = 2
+      parts = 3
+      line.capacity = Math.min(8, line.capacity + 2)
+      line.heat = 0
+      run.stats.reinforced++
+      break
+    case 'protect':
+      if (!equipment || equipment.protected || equipment.damaged) return state
+      parts = 1
+      equipment.protected = true
+      break
+  }
+  if (!affordable(state, 0, parts, actions)) return state
+  run.actions -= actions
+  run.parts -= parts
+  return result()
+}
+
+export const undo = (state: State): State => {
+  const previous = state.undoStack.at(-1)
+  if (!previous || state.status !== 'playing') return state
+  return {
+    ...snapshot(previous),
+    chapterStart: state.chapterStart,
+    undoStack: state.undoStack.slice(0, -1),
+  }
+}
+
+export function retryChapter(state: State): State {
+  const start = snapshot(state.chapterStart)
+  return { ...start, chapterStart: state.chapterStart, undoStack: [] }
+}
+
+function resolve(state: State) {
+  const run = snapshot(state)
+  const event = CRISES[state.crisis]
+  const selected = run.choice === null ? undefined : event.choices[run.choice]
+  const has = (id: string) => state.upgrades.includes(id)
+  const threats: string[] = []
+  const shielded: string[] = []
+  const threat = event.threat
+  if (threat && !selected?.cancelThreat) {
+    const target =
+      run.lines.find((line) => line.id === threat.target) ??
+      run.nodes.find((node) => node.id === threat.target)
+    if (target) {
+      threats.push(target.id)
+      const radar = has('radar') && run.sectorStats.radar === 0
+      if (radar) run.sectorStats.radar = 1
+      if (
+        radar ||
+        target.protected ||
+        (has('radio') && target.id === 'radio') ||
+        selected?.shield === target.id ||
+        (has('substation') && 'kind' in target && target.kind === 'junction')
+      ) {
+        shielded.push(target.id)
+      } else if (threat.kind === 'power') {
+        const node = run.nodes.find((entry) => entry.id === target.id)
+        if (node)
+          node.output = Math.max(0, (node.output ?? 0) - (threat.amount ?? 3))
+      } else {
+        target.damaged = true
+        if ('enabled' in target) target.enabled = false
+      }
+    }
+  }
+  if (selected) {
+    run.fuel += selected.requirePowered
+      ? Math.min(0, selected.fuel ?? 0)
+      : (selected.fuel ?? 0)
+    run.parts += selected.requirePowered
+      ? Math.min(0, selected.parts ?? 0)
+      : (selected.parts ?? 0)
+    for (const [effect, key] of [
+      [selected.demand, 'demand'],
+      [selected.output, 'output'],
+    ] as const) {
+      const node = run.nodes.find((entry) => entry.id === effect?.target)
+      if (node && effect)
+        node[key] = Math.max(
+          key === 'demand' ? 1 : 0,
+          (node[key] ?? 0) + effect.delta,
+        )
+    }
+  }
+  if (has('radio')) {
+    const radio = run.nodes.find((node) => node.kind === 'radio')
+    if (radio) radio.demand = Math.max(1, (radio.demand ?? 1) - 1)
+  }
+  if (has('lighting')) {
+    const housing = run.nodes.find((node) => node.kind === 'housing')
+    if (housing) housing.demand = Math.max(1, (housing.demand ?? 2) - 1)
+  }
+  if (has('fuse')) {
+    const hot = run.lines.find(
+      (line) => line.heat >= 2 && !line.damaged && line.enabled,
+    )
+    if (hot && state.turn % 2 === 0) hot.protected = true
+  }
+
+  const network = simulateNetwork(
+    { ...state, fuel: run.fuel },
+    run.nodes,
+    run.lines,
+  )
+  run.fuel -= network.fuelSpent
+  const awake = (id: string) => network.powered.includes(id)
+  if (selected) {
+    if (!selected.requirePowered || awake(selected.requirePowered)) {
+      economy(run, {
+        ...selected,
+        fuel: selected.requirePowered ? Math.max(0, selected.fuel ?? 0) : 0,
+        parts: selected.requirePowered ? Math.max(0, selected.parts ?? 0) : 0,
+      })
+      if (selected.delayed)
+        run.pending.push({
+          ...selected.delayed,
+          turn: run.turn + selected.delayed.in,
+        })
+    } else {
+      economy(run, { stability: -3, trust: -2 })
+    }
+  } else {
+    economy(run, { trust: -2 })
+  }
+
+  const critical =
+    awake('hospital') && awake('water') && (run.chapter < 3 || awake('radio'))
+  const missed = (id: string) =>
+    !awake(id) && run.nodes.some((node) => node.id === id)
+  const failurePenalty =
+    state.difficulty === 'hard' ? 2 : state.difficulty === 'easy' ? 0 : 1
+  const outages =
+    (missed('hospital') ? 5 + state.hospitalOut * 2 : 0) +
+    (missed('water') ? 3 : 0) +
+    (missed('housing') ? 2 : 0) +
+    (missed('shelter') && run.chapter > 0 ? 1 : 0)
+  economy(run, {
+    stability:
+      (critical ? 2 : 0) - outages - network.tripped.length * failurePenalty,
+    trust:
+      (awake('housing') ? 1 : -1) +
+      (awake('radio') ? 1 : 0) -
+      Number(missed('hospital')),
+    fuel: awake('warehouse') ? 1 + Number(has('warehouse')) : 0,
+    parts:
+      awake('warehouse') && (run.turn % 2 === 1 || run.trust >= 80) ? 1 : 0,
+  })
+  if (run.turn % 6 === 4 && run.trust >= 78) economy(run, { fuel: 1, parts: 1 })
+  const forecast: Forecast = {
+    ...network,
+    fuel: run.fuel,
+    stability: run.stability,
+    trust: run.trust,
+    threats,
+  }
+  return { run, forecast, shielded, selected }
+}
+
+export const predict = (state: State): Forecast => resolve(state).forecast
+
+function achievements(run: Run, forecast: Forecast, chapterEnd: boolean) {
+  const stats = run.sectorStats
+  const results: Record<string, boolean> = {
+    'first-light': run.stats.served > 0,
+    survivor: run.status === 'won',
+    confidence: run.trust > 80,
+    'no-sparks': chapterEnd && stats.accidents === 0,
+    'last-reserve': forecast.batteryServed.some((id) =>
+      ['hospital', 'water', 'radio'].includes(id),
+    ),
+    engineer: run.stats.reinforced >= 2,
+    'continuous-radio': chapterEnd && stats.radio === 6,
+    'perfect-shift': chapterEnd && stats.perfect === 6,
+    medic: chapterEnd && stats.hospital === 6,
+    waterworks: chapterEnd && stats.water >= 5,
+    salvage: run.stats.repairs >= 4,
+    stormproof: stats.shields >= 2,
+    'full-grid': forecast.demand > 0 && forecast.demand === forecast.supplied,
+    comeback:
+      run.stability >= 60 &&
+      run.log.some((text) => text.en === 'City stability fell below 35.'),
+    frugal: chapterEnd && stats.fuel <= 6,
+  }
+  run.achievements = [
+    ...new Set([
+      ...run.achievements,
+      ...ACHIEVEMENTS.filter((item) => results[item.id]).map((item) => item.id),
+    ]),
+  ]
+}
+
+export function commit(state: State): State {
+  if (state.status !== 'playing') return state
+  const { run, forecast, shielded, selected } = resolve(state)
+  for (const line of run.lines) {
+    line.protected = false
+    line.heat = forecast.heat[line.id]
+    if (forecast.tripped.includes(line.id)) {
+      line.damaged = true
+      line.enabled = false
+    }
+  }
+  for (const node of run.nodes) {
+    const original = state.nodes.find((entry) => entry.id === node.id)!
+    node.protected = false
+    node.output = original.output
+    node.demand = original.demand
+    node.charge = forecast.charge[node.id] ?? node.charge
+  }
+  const awake = (id: string) => forecast.powered.includes(id)
+  const failures =
+    forecast.tripped.length +
+    forecast.threats.filter(
+      (id) =>
+        !shielded.includes(id) &&
+        (run.lines.some(
+          (line) =>
+            line.id === id &&
+            line.damaged &&
+            !state.lines.find((old) => old.id === id)?.damaged,
+        ) ||
+          run.nodes.some(
+            (node) =>
+              node.id === id &&
+              node.damaged &&
+              !state.nodes.find((old) => old.id === id)?.damaged,
+          )),
+    ).length
+  run.stats.served += forecast.powered.length
+  run.stats.energy += forecast.supplied
+  run.stats.fuel += forecast.fuelSpent
+  run.stats.accidents += failures
+  run.lastPowered = forecast.powered
+  run.servedIds = [...new Set([...run.servedIds, ...forecast.powered])]
+  run.sectorStats.accidents += failures
+  run.sectorStats.fuel += forecast.fuelSpent
+  run.sectorStats.shields += shielded.length
+  run.sectorStats.hospital += Number(awake('hospital'))
+  run.sectorStats.water += Number(awake('water'))
+  run.sectorStats.radio += Number(awake('radio'))
+  run.sectorStats.perfect += Number(
+    awake('hospital') && awake('water') && awake('radio'),
+  )
+  run.hospitalOut =
+    awake('hospital') || !run.nodes.some((node) => node.kind === 'hospital')
+      ? 0
+      : run.hospitalOut + 1
+  run.turn++
+  run.log.unshift(
+    tr(
+      `Час ${run.turn * 3}. Питание: ${forecast.powered.length} объектов. Аварий: ${failures}.`,
+      `Hour ${run.turn * 3}. Sites powered: ${forecast.powered.length}. Faults: ${failures}.`,
+    ),
+  )
+  if (run.stability < 35 && state.stability >= 35)
+    run.log.unshift(
+      tr('Стабильность города упала ниже 35.', 'City stability fell below 35.'),
+    )
+  if (selected) {
+    const title = CRISES[state.crisis].title
+    run.decisions.unshift(
+      tr(
+        `${run.turn * 3} ч · ${title.ru} — ${selected.label.ru}`,
+        `H${run.turn * 3} · ${title.en} — ${selected.label.en}`,
+      ),
+    )
+  }
+  if (run.stability === 0) {
+    run.reason = tr('Город потерял стабильность.', 'City stability collapsed.')
+  } else if (run.hospitalOut >= 3) {
+    run.reason = tr(
+      'Больница осталась без питания на девять часов.',
+      'The hospital had no power for nine hours.',
+    )
+  } else if (run.turn === 24) {
+    if (awake('hospital') && awake('water') && awake('radio'))
+      run.status = 'won'
+    else
+      run.reason = tr(
+        'К прибытию помощи требовались больница, водоснабжение и связь.',
+        'Rescue required the hospital, waterworks and radio to be online.',
+      )
+  } else if (run.turn % 6 === 0) {
+    run.status = 'upgrade'
+  }
+  if (run.reason) run.status = 'lost'
+  achievements(run, forecast, run.turn % 6 === 0)
+
+  if (run.status === 'playing') {
+    const spec = makeChapter(run.chapter, run.seed, run.mode)
+    run.crisis = chooseCrisis(spec, run.turn)
+    run.choice = null
+    run.actions = phaseActions(run.upgrades, run.turn)
+    applyPending(run)
+    if (run.stability === 0) {
+      run.status = 'lost'
+      run.reason = tr(
+        'Отложенные последствия кризиса обрушили стабильность.',
+        'The delayed effects of a crisis collapsed stability.',
+      )
+    }
+  }
+  return { ...run, chapterStart: state.chapterStart, undoStack: [] }
+}
+
+export function options(state: State): string[] {
+  if (state.status !== 'upgrade') return []
+  const pool = UPGRADE_OFFERS[state.chapter].filter(
+    (id) => !state.upgrades.includes(id),
+  )
+  const offset =
+    state.mode === 'campaign'
+      ? 0
+      : mix(state.seed + state.chapter) % pool.length
+  return [...pool.slice(offset), ...pool.slice(0, offset)].slice(0, 3)
+}
+
+export function selectUpgrade(state: State, id: string): State {
+  if (!options(state).includes(id) || state.chapter + 1 >= CHAPTERS.length)
+    return state
+  const run = snapshot(state)
+  run.upgrades.push(id)
+  run.stability = clamp(run.stability + 3)
+  return prepareSector(run, state.chapter + 1, state.turn)
+}
+
+export const rating = (state: State) =>
+  Math.max(
+    0,
+    state.turn * 15 +
+      state.stability * 3 +
+      state.trust * 2 +
+      state.stats.served -
+      state.stats.accidents * 5,
+  )
+
+export function jumpToChapter(state: State, chapter: number): State {
+  if (!Number.isInteger(chapter) || chapter < 0 || chapter >= CHAPTERS.length)
+    return state
+  return prepareSector(snapshot(state), chapter, chapter * 6)
+}

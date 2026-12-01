@@ -1,0 +1,36 @@
+{
+  "name": "blackout72",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "lint": "eslint src tests",
+    "format": "prettier --write src tests scripts",
+    "balance": "vite-node scripts/balance.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@playwright/test": "^1.60",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "globals": "^16",
+    "prettier": "^3",
+    "typescript": "^5.9",
+    "typescript-eslint": "^8",
+    "vite": "^7.3",
+    "vite-node": "^5",
+    "vitest": "^4"
+  }
+}
