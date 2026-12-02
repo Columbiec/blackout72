@@ -8,7 +8,9 @@ import {
 } from '../src/content'
 import { balanceStep } from '../src/balance'
 import {
+  availableSupplies,
   commit,
+  lossReason,
   jumpToChapter,
   newGame,
   options,
@@ -98,6 +100,7 @@ describe('Energy network', () => {
     ]
     const f = simulateNetwork(game(), [gen, hub, hospital, water], lines)
     expect(f.powered).toEqual(['hospital'])
+    expect(f.outageCause.water).toBe('narrowRoute')
     expect(f.loads).toEqual({ shared: 3, clinic: 3, pumps: 0 })
     expect(f.fuelSpent).toBe(1)
     expect(
@@ -156,6 +159,13 @@ describe('Energy network', () => {
     expect(charged.charge.battery).toBe(1)
     expect(charged.generated).toBe(charged.supplied + charged.charge.battery)
     expect(charged.loads['source-host']).toBe(4)
+  })
+  it('stops charging before the generator needs fuel it does not have', () => {
+    const lines = [link('to-hospital','source','hospital'),link('to-bank','source','battery')]
+    const result = simulateNetwork({...game(),fuel:1},[gen,hospital,{...battery,charge:0}],lines)
+    expect(result.powered).toEqual(['hospital'])
+    expect(result.charge.battery).toBe(2)
+    expect(result.fuelSpent).toBe(1)
   })
   it('cascades through already hot alternate lines without duplicating load or fuel', () => {
     const load = { ...hospital, demand: 4 }
@@ -229,7 +239,8 @@ describe('Campaign and persistence', () => {
     delayed = perform(delayed, { type: 'choice', index: 0 })
     expect(predict(delayed).powered).toContain('hospital')
     const after = commit(delayed)
-    expect(after.stability).toBe(predict(delayed).stability + 3)
+    expect(after.stability).toBe(predict(delayed).stability)
+    expect(after.log.some(entry => entry.en.includes('stability +3'))).toBe(true)
     expect(after.decisions[0].en).toContain(CRISES.oxygen.title.en)
   })
   it('loses after three unpowered hospital shifts and retries the original chapter snapshot', () => {
@@ -285,6 +296,99 @@ describe('Campaign and persistence', () => {
     expect(importGame('damaged')).toBeNull()
     expect(importGame(JSON.stringify({ version: 0, state }))).toBeNull()
     expect(importGame(exportGame({ ...state, lines: [] }))).toBeNull()
+  })
+  it('delivers the stated reward and releases a reservation when the radio reply changes', () => {
+    const running = perform(game(), {type:'start', id:'generator'})
+    const transfer = perform(running,{type:'choice',index:1})
+    expect(availableSupplies(transfer).fuel).toBe(running.fuel - 1)
+    const triage = perform(transfer,{type:'choice',index:0})
+    expect(availableSupplies(triage).fuel).toBe(running.fuel)
+    expect(commit(triage).trust - commit(transfer).trust).toBe(5 - 2)
+
+    const intake = {...jumpToChapter(game(),1), crisis:'intake', actions:1}
+    const planned = perform(intake,{type:'choice',index:0})
+    expect(availableSupplies(planned).actions).toBe(0)
+    expect(perform(planned,{type:'rotate',id:'west'})).toBe(planned)
+    const paid = perform(planned,{type:'choice',index:1})
+    expect(availableSupplies(paid)).toMatchObject({actions:1,parts:intake.parts-2})
+    expect(undo(paid)).toEqual(planned)
+  })
+  it('keeps outage time across sectors and lets a supplied hospital recover', () => {
+    const end = commit({...game(),turn:5,hospitalOut:1})
+    expect(end.status).toBe('upgrade')
+    const next = selectUpgrade(end,options(end)[0])
+    expect(next.hospitalOut).toBe(2)
+    expect(commit(next).hospitalOut).toBe(0)
+    const offline = perform(next,{type:'start',id:'generator'})
+    expect(lossReason(offline,predict(offline))?.en).toContain('nine hours')
+    expect(commit(offline).status).toBe('lost')
+    expect(retryChapter(commit(offline))).toEqual(next)
+  })
+  it('delivers promised supplies after restocking at the sector boundary', () => {
+    const state = perform({...game(),turn:5,fuel:0,crisis:'leak-inspection'}, {type:'choice',index:0})
+    const handover = commit(state)
+    expect(handover.status).toBe('upgrade')
+    expect(handover.fuel).toBe(predict(state).fuel)
+    const next = selectUpgrade(handover,options(handover)[0])
+    expect(next.fuel).toBe(CHAPTERS[1].fuel + 3)
+    expect(next.pending).toEqual([])
+    expect(retryChapter(next)).toEqual(next)
+  })
+  it('predicts a missed final service and zero stability before committing', () => {
+    const final = {...jumpToChapter(game(),3), turn:23}
+    const noHospital = perform(final,{type:'toggle',id:'hospital-feed'})
+    for (const plan of [noHospital, {...game(),stability:1}]) {
+      const expected = lossReason(plan,predict(plan))
+      expect(expected).not.toBeNull()
+      expect(commit(plan)).toMatchObject({status:'lost',reason:expected})
+    }
+    expect(commit(noHospital).reason?.ru).toContain('Больница')
+  })
+  it('keeps forecast, faults and resources consistent for all 99 scripted replies', () => {
+    let replies = 0
+    CHAPTERS.forEach((chapter, i) => {
+      chapter.schedule.forEach((events, shift) => {
+        for (const id of events) {
+          const base = {...jumpToChapter(game(),i),crisis:id,turn:i*6+shift,stability:65,trust:60}
+          for (const [index] of CRISES[id].choices.entries()) {
+            const state = perform(base,{type:'choice',index})
+            expect(state.choice).toBe(index)
+            const f = predict(state)
+            const next = commit(state)
+            expect(next).toMatchObject({fuel:f.fuel,parts:f.parts,trust:f.trust,stability:f.stability,lastPowered:f.powered})
+            expect(next.stats.accidents-base.stats.accidents).toBe(f.faults.length)
+            expect(next.reason).toEqual(lossReason(state,f))
+            expect(importGame(exportGame(next))).toEqual(next)
+            replies++
+          }
+        }
+      })
+    })
+    expect(replies).toBe(99)
+  })
+  it('prevents counting a crew repair twice and a fixed substation wasting an action', () => {
+    const initial = game()
+    expect(perform(initial,{type:'rotate',id:'west'})).toBe(initial)
+    const dispatched = perform(initial,{type:'crew',id:'west-housing'})
+    expect(perform(dispatched,{type:'repair',id:'west-housing'})).toBe(dispatched)
+    expect(commit(dispatched).stats.repairs).toBe(1)
+  })
+  it('credits averted radio threats and keeps the backup frequency at its advertised load', () => {
+    const storm = {...jumpToChapter(game(),2),upgrades:['radar']}
+    const cancelled = perform(storm,{type:'choice',index:0})
+    expect(predict(cancelled).threats).toEqual([])
+    expect(commit(cancelled).sectorStats).toMatchObject({shields:1,radar:0})
+    expect(commit(storm).sectorStats).toMatchObject({shields:1,radar:1})
+    const radio = {...jumpToChapter(game(),3), upgrades:['radio']}
+    expect(predict(perform(radio,{type:'choice',index:0})).demandByNode.radio).toBe(1)
+  })
+  it('gives the relief crew its extra action including shifts with the mobile upgrade', () => {
+    const easy = newGame({mode:'campaign',seed:72,difficulty:'easy'})
+    expect(easy.actions).toBe(4)
+    const mobile = jumpToChapter({...easy,upgrades:['mobile']},3)
+    expect(mobile.actions).toBe(5)
+    expect(importGame(exportGame(mobile))).toEqual(mobile)
+    expect(commit(mobile).actions).toBe(4)
   })
   it('uses valid content references and creates reproducible, distinct seeded maps', () => {
     expect(CHAPTERS).toHaveLength(4)

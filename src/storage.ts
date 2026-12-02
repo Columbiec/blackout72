@@ -1,4 +1,4 @@
-import { ACHIEVEMENTS, CRISES, UPGRADES } from './content'
+import { CHAPTERS, ACHIEVEMENTS, CRISES, UPGRADES } from './content'
 import { rating, type State } from './engine'
 
 const SAVE = 'blackout72.save'
@@ -56,7 +56,7 @@ function validRun(run: unknown): boolean {
     !['playing', 'upgrade', 'won', 'lost'].includes(String(run.status)) ||
     !int(run.fuel) ||
     !int(run.parts) ||
-    !int(run.actions, 0, 4) ||
+    !int(run.actions, 0, 5) ||
     !int(run.stability, 0, 100) ||
     !int(run.trust, 0, 100) ||
     !int(run.hospitalOut, 0, 3) ||
@@ -132,7 +132,13 @@ function validRun(run: unknown): boolean {
   )
     return false
   const nodeIds = new Set(run.nodes.map((node) => node.id))
-  if (nodeIds.size !== run.nodes.length) return false
+  const chapter = CHAPTERS[run.chapter]
+  if (nodeIds.size !== chapter.nodes.length || run.nodes.length !== nodeIds.size ||
+      chapter.nodes.some(node => !nodeIds.has(node.id))) return false
+  const shifts = run.turn - run.chapter * 6
+  if (shifts < 0 || shifts > 6 || (run.status === 'playing' && shifts === 6) ||
+      (run.status === 'upgrade' && (shifts !== 6 || run.chapter === 3)) ||
+      (run.status === 'won' && run.turn !== 24)) return false
   if (
     !Array.isArray(run.lines) ||
     !run.lines.length ||

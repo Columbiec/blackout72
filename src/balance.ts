@@ -93,6 +93,20 @@ function score(state: State, strategy: Strategy) {
   )
 }
 
+// The dispatch desk requires a reply whenever at least one is affordable.
+function finishPlan(run: State, plan: Op[], strategy: Strategy): Op[] {
+  if (run.choice !== null) return plan
+  const replies = CRISES[run.crisis].choices.flatMap((_, index) => {
+    const op: Op = {type:'choice', index}
+    const next = perform(run, op)
+    return next === run ? [] : [{op, score:score(next, strategy)}]
+  })
+  if (!replies.length) return plan
+  const reply = strategy === 'random' ? replies[(run.seed + run.turn) % replies.length]
+    : replies.reduce((best, item) => item.score > best.score ? item : best)
+  return [...plan, reply.op]
+}
+
 export function planTurn(state: State, strategy: Strategy): Op[] {
   if (state.status !== 'playing') return []
   if (strategy === 'random') {
@@ -109,7 +123,7 @@ export function planTurn(state: State, strategy: Strategy): Op[] {
         plan.push(op)
       }
     }
-    return plan
+    return finishPlan(run, plan, strategy)
   }
   let best = { run: state, score: score(state, strategy), plan: [] as Op[] }
   let queue = [best]
@@ -159,7 +173,7 @@ export function planTurn(state: State, strategy: Strategy): Op[] {
       })
       .slice(0, 3)
   }
-  return best.plan
+  return finishPlan(best.run, best.plan, strategy)
 }
 
 export function balanceStep(state: State, strategy: Strategy): State {

@@ -1,6 +1,10 @@
 import type { State, Line, Node } from './engine'
 
+export type OutageCause = 'equipmentFault' | 'noSource' | 'openRoute' | 'lowOutput' | 'lowFuel' | 'narrowRoute'
+
 export interface Forecast {
+  outageCause: Record<string, OutageCause>
+  outputByNode: Record<string, number>
   powered: string[]
   loads: Record<string, number>
   tripped: string[]
@@ -11,6 +15,8 @@ export interface Forecast {
   demand: number
   stability: number
   trust: number
+  faults: string[]
+  parts: number
   threats: string[]
   batteryUsed: boolean
   batteryServed: string[]
@@ -20,6 +26,7 @@ export interface Forecast {
 }
 
 interface Dispatch {
+  outageCause: Record<string, OutageCause>
   powered: string[]
   loads: Record<string, number>
   charge: Record<string, number>
@@ -30,6 +37,8 @@ interface Dispatch {
 
 const isGenerator = (node: Node) =>
   node.kind === 'generator' || node.kind === 'reserve'
+
+export const tripThreshold = (upgrades: string[]) => 3 + Number(upgrades.includes('cables'))
 
 function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
   const adjacency = new Map(
@@ -91,6 +100,7 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
   }
 
   function route(target: string, amount: number, from: Set<string>) {
+    if (!from.size) return undefined
     const previous = new Map<string, { id: string; line: Line } | null>([
       [target, null],
     ])
@@ -137,6 +147,29 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
     generated += amount
   }
 
+  // Explain a failed allocation against the graph and supplies at this site's turn in the queue.
+  const outageCause: Record<string, OutageCause> = {}
+  function diagnose(target: string, amount: number): OutageCause {
+    const ready = batteries.filter(b => b.batteryMode !== 'hold' && charge[b.id] > 0)
+    if (!sources.length && !ready.length) return 'noSource'
+    const reachable = new Set([target])
+    for (const id of reachable) {
+      for (const edge of adjacency.get(id) ?? []) reachable.add(edge.id)
+    }
+    const local = sources.filter(node => reachable.has(node.id))
+    const localBanks = ready.filter(node => reachable.has(node.id))
+    if (!local.length && !localBanks.length) return 'openRoute'
+    const enough = local.filter(node => (remaining.get(node.id) ?? 0) >= amount)
+    if (!localBanks.some(node => charge[node.id] >= amount)) {
+      if (!enough.length) return 'lowOutput'
+      if (enough.every(node => fuelSpent + fuelCost(node.id, amount) > state.fuel)) return 'lowFuel'
+    }
+    return 'narrowRoute'
+  }
+  for (const node of nodes) {
+    if (node.demand && node.damaged) outageCause[node.id] = 'equipmentFault'
+  }
+
   const consumers = nodes.filter(
     (node) => (node.demand ?? 0) > 0 && !node.damaged,
   )
@@ -176,6 +209,7 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
       batteryServed.push(node.id)
     }
     if (source || battery) powered.push(node.id)
+    else outageCause[node.id] = diagnose(node.id, amount)
   }
 
   for (const battery of batteries) {
@@ -186,7 +220,7 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
       const source = route(
         battery.id,
         1,
-        new Set([...used].filter((id) => (remaining.get(id) ?? 0) > 0)),
+        new Set([...eligible(1)].filter((id) => used.has(id))),
       )
       if (!source) break
       draw(source, 1)
@@ -194,14 +228,14 @@ function dispatch(state: State, nodes: Node[], lines: Line[]): Dispatch {
     }
   }
 
-  return { powered, loads, charge, fuelSpent, batteryServed, generated }
+  return { powered, loads, charge, fuelSpent, batteryServed, generated, outageCause }
 }
 
 export function simulateNetwork(state: State, nodes: Node[], lines: Line[]) {
   const tripped: string[] = []
   const heat: Record<string, number> = {}
   const cooling = state.upgrades.includes('cooling') ? 2 : 1
-  const maxHeat = 3 + Number(state.upgrades.includes('cables'))
+  const maxHeat = tripThreshold(state.upgrades)
   let current = lines
   let result = dispatch(state, nodes, current)
   while (true) {
@@ -237,6 +271,7 @@ export function simulateNetwork(state: State, nodes: Node[], lines: Line[]) {
       0,
     ),
     demand: consumers.reduce((sum, node) => sum + node.demand!, 0),
+    outputByNode: Object.fromEntries(nodes.filter(isGenerator).map(node => [node.id, node.damaged || !node.active ? 0 : node.output ?? 0])),
     demandByNode: Object.fromEntries(
       consumers.map((node) => [node.id, node.demand!]),
     ),

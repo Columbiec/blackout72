@@ -10,7 +10,7 @@ for (const difficulty of ['easy', 'normal', 'hard'] as Difficulty[]) {
     for (let i = 0; i <= trials; i++) {
       const initial = newGame({
         mode: i === 0 ? 'campaign' : 'crisis',
-        seed: i * 4093 + 17,
+        seed: i === 0 ? 72 : i * 4093 + 17,
         difficulty,
       })
       let state = initial

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { Icon } from './Icons'
 
 export interface MapNode {
@@ -101,14 +101,14 @@ export function GridMap({nodes, lines, size, chapter, selection, onSelect, mapLa
   const byId = new Map(nodes.map(node => [node.id, node]))
   const coordinate = (node: MapNode) => {
     const x = base + (width - base * 2) * node.x / Math.max(1, size - 1)
-    const y = 81 + (height - 166) * node.y / Math.max(1, size - 1)
+    const y = 70 + (height - 205) * node.y / Math.max(1, size - 1)
     return {x, y}
   }
 
   return <div className={`map-screen chapter-${chapter} ${miniature ? 'miniature' : ''}`}>
     <div className="map-viewport">
-      <div className="map-content" style={{width: `${zoom * 100}%`}}>
-        <svg viewBox={`0 0 ${width} ${height}`} className="map-graphics" role="img" aria-label={mapLabel}>
+      <div className="map-content" style={{'--map-zoom': zoom, '--map-steps':size - 1} as CSSProperties}>
+        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="map-graphics" role="img" aria-label={mapLabel}>
           <defs>
             <pattern id={`${svgId}-grid`} patternUnits="userSpaceOnUse" width="21" height="21">
               <path className="map-grid" d="M0 21V0h21"/>

@@ -120,8 +120,8 @@ const zero = () => ({
   shields: 0,
   radar: 0,
 })
-const phaseActions = (upgrades: string[], turn: number) =>
-  3 + Number(upgrades.includes('mobile') && turn % 2 === 0)
+const phaseActions = (run: Run, turn: number) =>
+  3 + Number(run.difficulty === 'easy') + Number(run.upgrades.includes('mobile') && turn % 2 === 0)
 const maxBattery = (node: NodeSpec, upgrades: string[]) =>
   (node.capacity ?? 5) + (upgrades.includes('battery') ? 3 : 0)
 
@@ -165,9 +165,6 @@ function prepareSector(previous: Run, chapter: number, turn: number): State {
     ...(node.kind === 'reserve' && has('reserve')
       ? { output: (node.output ?? 5) + 2 }
       : {}),
-    ...(node.kind === 'radio' && has('radio')
-      ? { demand: Math.max(1, (node.demand ?? 1) - 1) }
-      : {}),
     ...(node.kind === 'housing' && has('lighting')
       ? { demand: Math.max(1, (node.demand ?? 2) - 1) }
       : {}),
@@ -204,8 +201,7 @@ function prepareSector(previous: Run, chapter: number, turn: number): State {
     parts:
       cap(previous.parts, Math.max(1, spec.parts + difficulty.parts)) +
       (has('warehouse') ? 2 : 0),
-    actions: phaseActions(previous.upgrades, turn),
-    hospitalOut: 0,
+    actions: phaseActions(previous, turn),
     choice: null,
     crisis: chooseCrisis(spec, turn),
     pending: previous.pending.filter((event) => !event.repair),
@@ -288,9 +284,19 @@ function repair(state: Run, id: string) {
   state.stats.repairs++
 }
 
-function applyPending(state: Run) {
+function describeDelivery(effect: Resources): Text {
+  const values = [
+    [effect.fuel, 'топливо', 'fuel'], [effect.parts, 'запчасти', 'parts'],
+    [effect.stability, 'стабильность', 'stability'], [effect.trust, 'доверие', 'trust'],
+  ] as const
+  const format = (lang: 1 | 2) => values.filter(([n]) => n).map(row =>
+    `${row[lang]} ${row[0]! > 0 ? '+' : ''}${row[0]}`).join(', ')
+  return tr(format(1), format(2))
+}
+
+function applyPending(state: Run, atTurn = state.turn) {
   for (const effect of state.pending.filter(
-    (effect) => effect.turn <= state.turn,
+    (effect) => effect.turn <= atTurn,
   )) {
     if (effect.repair) {
       repair(state, effect.repair)
@@ -299,15 +305,16 @@ function applyPending(state: Run) {
       )
     } else {
       economy(state, effect)
+      const changes = describeDelivery(effect)
       state.log.unshift(
         tr(
-          'Поступили результаты предыдущего решения.',
-          'An earlier decision took effect.',
+          'По прошлой заявке · ' + changes.ru,
+          'Earlier request · ' + changes.en,
         ),
       )
     }
   }
-  state.pending = state.pending.filter((effect) => effect.turn > state.turn)
+  state.pending = state.pending.filter((effect) => effect.turn > atTurn)
 }
 
 function affordable(
@@ -316,22 +323,28 @@ function affordable(
   parts: number,
   actions: number,
 ) {
-  const choice =
-    state.choice === null
-      ? undefined
-      : CRISES[state.crisis].choices[state.choice]
-  return (
-    state.fuel >= fuel + (choice?.fuel ? Math.max(0, -choice.fuel) : 0) &&
-    state.parts >= parts + (choice?.parts ? Math.max(0, -choice.parts) : 0) &&
-    state.actions >= actions + Math.abs(choice?.actions ?? 0)
-  )
+  const available = availableSupplies(state)
+  return available.fuel >= fuel && available.parts >= parts && available.actions >= actions
+}
+
+export function hasSwitchablePort(state: State, id: string) {
+  return state.lines.some(line => (line.a === id && line.aPort !== undefined) ||
+    (line.b === id && line.bPort !== undefined))
+}
+
+export function availableSupplies(state: State) {
+  const choice = state.choice === null ? undefined : CRISES[state.crisis].choices[state.choice]
+  return {
+    actions: state.actions + Math.min(0, choice?.actions ?? 0),
+    parts: state.parts + Math.min(0, choice?.parts ?? 0),
+    fuel: state.fuel + Math.min(0, choice?.fuel ?? 0),
+  }
 }
 
 export function perform(state: State, op: Op): State {
   if (state.status !== 'playing') return state
   const run = snapshot(state)
-  const undoStack = [...state.undoStack.slice(-39), snapshot(state)]
-  const result = () => ({ ...run, chapterStart: state.chapterStart, undoStack })
+  const result = () => ({ ...run, chapterStart: state.chapterStart, undoStack: [...state.undoStack.slice(-39), snapshot(state)] })
   if (op.type === 'choice') {
     if (state.choice === op.index) return state
     const choice = CRISES[state.crisis].choices[op.index]
@@ -360,11 +373,11 @@ export function perform(state: State, op: Op): State {
       line.enabled = !line.enabled
       break
     case 'rotate':
-      if (node?.kind !== 'junction' || node.damaged) return state
+      if (node?.kind !== 'junction' || node.damaged || !hasSwitchablePort(state, node.id)) return state
       node.rotation = (node.rotation + 1) % 4
       break
     case 'repair':
-      if (!equipment?.damaged) return state
+      if (!equipment?.damaged || run.pending.some(effect => effect.repair === op.id)) return state
       parts = has('recovery') ? 1 : 2
       repair(run, op.id)
       break
@@ -436,6 +449,11 @@ export function retryChapter(state: State): State {
   return { ...start, chapterStart: state.chapterStart, undoStack: [] }
 }
 
+export function demandAfterChoice(node: Node, delta: number, upgrades: string[]) {
+  const extra = node.kind === 'radio' && upgrades.includes('radio') ? Math.min(0, delta) : delta
+  return Math.max(1, (node.demand ?? 0) + extra)
+}
+
 function resolve(state: State) {
   const run = snapshot(state)
   const event = CRISES[state.crisis]
@@ -444,27 +462,31 @@ function resolve(state: State) {
   const threats: string[] = []
   const shielded: string[] = []
   const threat = event.threat
-  if (threat && !selected?.cancelThreat) {
+  if (threat) {
     const target =
       run.lines.find((line) => line.id === threat.target) ??
       run.nodes.find((node) => node.id === threat.target)
-    if (target) {
-      threats.push(target.id)
+    if (target && !target.damaged) {
       const radar = has('radar') && run.sectorStats.radar === 0
-      if (radar) run.sectorStats.radar = 1
       if (
-        radar ||
+        selected?.cancelThreat ||
         target.protected ||
         (has('radio') && target.id === 'radio') ||
         selected?.shield === target.id ||
         (has('substation') && 'kind' in target && target.kind === 'junction')
       ) {
         shielded.push(target.id)
+        if (selected?.shield === target.id) target.protected = true
+      } else if (radar) {
+        run.sectorStats.radar = 1
+        shielded.push(target.id)
       } else if (threat.kind === 'power') {
+        threats.push(target.id)
         const node = run.nodes.find((entry) => entry.id === target.id)
         if (node)
           node.output = Math.max(0, (node.output ?? 0) - (threat.amount ?? 3))
       } else {
+        threats.push(target.id)
         target.damaged = true
         if ('enabled' in target) target.enabled = false
       }
@@ -483,10 +505,9 @@ function resolve(state: State) {
     ] as const) {
       const node = run.nodes.find((entry) => entry.id === effect?.target)
       if (node && effect)
-        node[key] = Math.max(
-          key === 'demand' ? 1 : 0,
-          (node[key] ?? 0) + effect.delta,
-        )
+        node[key] = key === 'demand'
+          ? demandAfterChoice(node, effect.delta, state.upgrades)
+          : Math.max(0, (node.output ?? 0) + effect.delta)
     }
   }
   if (has('fuse')) {
@@ -505,14 +526,8 @@ function resolve(state: State) {
   const awake = (id: string) => network.powered.includes(id)
   if (selected) {
     if (!selected.requirePowered || awake(selected.requirePowered)) {
-      // Story rewards help, but cannot by themselves outrun the city wearing
-      // down. Costs keep their full weight.
-      const damp = (value: number | undefined) =>
-        value && value > 0 ? Math.floor(value / 2) : (value ?? 0)
       economy(run, {
         ...selected,
-        stability: damp(selected.stability),
-        trust: damp(selected.trust),
         fuel: selected.requirePowered ? Math.max(0, selected.fuel ?? 0) : 0,
         parts: selected.requirePowered ? Math.max(0, selected.parts ?? 0) : 0,
       })
@@ -522,26 +537,8 @@ function resolve(state: State) {
           turn: run.turn + selected.delayed.in,
         })
     } else {
-      if (selected.demand) {
-        const node = run.nodes.find(
-          (entry) => entry.id === selected.demand?.target,
-        )
-        if (node)
-          node.demand = Math.max(
-            1,
-            (node.demand ?? 0) - selected.demand.delta,
-          )
-      }
-      if (selected.output) {
-        const node = run.nodes.find(
-          (entry) => entry.id === selected.output?.target,
-        )
-        if (node)
-          node.output = Math.max(
-            0,
-            (node.output ?? 0) - selected.output.delta,
-          )
-      }
+      const node = run.nodes.find(entry => entry.id === selected.demand?.target)
+      if (node) node.demand = state.nodes.find(entry => entry.id === node.id)!.demand
       economy(run, { stability: -3, trust: -2 })
     }
   } else {
@@ -554,9 +551,6 @@ function resolve(state: State) {
     !awake(id) && run.nodes.some((node) => node.id === id)
   const failurePenalty =
     state.difficulty === 'hard' ? 3 : state.difficulty === 'easy' ? 1 : 2
-  const unshieldedThreats = threats.filter(
-    (id) => !shielded.includes(id),
-  ).length
   const coverage = network.demand
     ? network.supplied / network.demand
     : 1
@@ -580,7 +574,7 @@ function resolve(state: State) {
       (allServed ? 1 : 0) -
       outages -
       network.tripped.length * failurePenalty -
-      unshieldedThreats * 2 -
+      threats.length * 2 -
       (coverage < 1 ? 2 : 0) -
       attrition,
     trust:
@@ -596,12 +590,31 @@ function resolve(state: State) {
         : 0,
   })
   if (run.turn % 6 === 4 && run.trust >= 78) economy(run, { fuel: 1, parts: 1 })
+  const faults = [...network.tripped, ...threats.filter(id =>
+    run.lines.some(line => line.id === id && line.damaged) ||
+    run.nodes.some(node => node.id === id && node.damaged))]
+  for (const line of run.lines) {
+    line.protected = false
+    line.heat = network.heat[line.id]
+    if (network.tripped.includes(line.id)) {
+      line.damaged = true
+      line.enabled = false
+    }
+  }
+  for (const node of run.nodes) {
+    const original = state.nodes.find((entry) => entry.id === node.id)!
+    node.protected = false
+    node.output = original.output
+    node.charge = network.charge[node.id] ?? node.charge
+  }
+  // At a sector handover, deliveries arrive after the next crew restocks.
+  if ((state.turn + 1) % 6 !== 0 || state.turn === 23) applyPending(run, state.turn + 1)
   const forecast: Forecast = {
     ...network,
     fuel: run.fuel,
     stability: run.stability,
     trust: run.trust,
-    threats,
+    threats, faults, parts: run.parts,
   }
   return { run, forecast, shielded, selected }
 }
@@ -639,42 +652,27 @@ function achievements(run: Run, forecast: Forecast, chapterEnd: boolean) {
   ]
 }
 
+export function lossReason(state: State, forecast: Forecast): Text | null {
+  if (forecast.stability === 0)
+    return tr('Стабильность города — 0%.', 'City stability is at zero.')
+  if (state.hospitalOut >= 2 && !forecast.powered.includes('hospital'))
+    return tr('Больница без света девять часов подряд.', 'The hospital is without power for nine hours in a row.')
+  if (state.turn === 23) {
+    const missing = state.nodes.filter(node =>
+      ['hospital', 'water', 'radio'].includes(node.id) && !forecast.powered.includes(node.id))
+    if (missing.length) return tr(
+      `Без питания к прибытию спасателей: ${missing.map(node => node.name.ru).join(', ')}.`,
+      `Without power at rescue: ${missing.map(node => node.name.en).join(', ')}.`,
+    )
+  }
+  return null
+}
+
 export function commit(state: State): State {
   if (state.status !== 'playing') return state
   const { run, forecast, shielded, selected } = resolve(state)
-  for (const line of run.lines) {
-    line.protected = false
-    line.heat = forecast.heat[line.id]
-    if (forecast.tripped.includes(line.id)) {
-      line.damaged = true
-      line.enabled = false
-    }
-  }
-  for (const node of run.nodes) {
-    const original = state.nodes.find((entry) => entry.id === node.id)!
-    node.protected = false
-    node.output = original.output
-    node.charge = forecast.charge[node.id] ?? node.charge
-  }
   const awake = (id: string) => forecast.powered.includes(id)
-  const failures =
-    forecast.tripped.length +
-    forecast.threats.filter(
-      (id) =>
-        !shielded.includes(id) &&
-        (run.lines.some(
-          (line) =>
-            line.id === id &&
-            line.damaged &&
-            !state.lines.find((old) => old.id === id)?.damaged,
-        ) ||
-          run.nodes.some(
-            (node) =>
-              node.id === id &&
-              node.damaged &&
-              !state.nodes.find((old) => old.id === id)?.damaged,
-          )),
-    ).length
+  const failures = forecast.faults.length
   run.stats.served += forecast.powered.length
   run.stats.energy += forecast.supplied
   run.stats.fuel += forecast.fuelSpent
@@ -697,7 +695,7 @@ export function commit(state: State): State {
   run.turn++
   run.log.unshift(
     tr(
-      `Час ${run.turn * 3}. Питание: ${forecast.powered.length} объектов. Аварий: ${failures}.`,
+      `${run.turn * 3} ч · С питанием ${forecast.powered.length} из ${run.nodes.filter(node => node.demand).length}. Новых аварий — ${failures}.`,
       `Hour ${run.turn * 3}. Sites powered: ${forecast.powered.length}. Faults: ${failures}.`,
     ),
   )
@@ -705,6 +703,13 @@ export function commit(state: State): State {
     run.log.unshift(
       tr('Стабильность города упала ниже 35.', 'City stability fell below 35.'),
     )
+  if (selected?.requirePowered && !awake(selected.requirePowered)) {
+    const site = run.nodes.find(node => node.id === selected.requirePowered)
+    if (site) run.log.unshift(tr(
+      `${site.name.ru} без питания. Заявку выполнить не удалось: стабильность −3, доверие −2.`,
+      `${site.name.en} had no power. Request unfulfilled: stability −3, trust −2.`,
+    ))
+  }
   if (selected) {
     const title = CRISES[state.crisis].title
     run.decisions.unshift(
@@ -714,40 +719,17 @@ export function commit(state: State): State {
       ),
     )
   }
-  if (run.stability === 0) {
-    run.reason = tr('Город потерял стабильность.', 'City stability collapsed.')
-  } else if (run.hospitalOut >= 3) {
-    run.reason = tr(
-      'Больница осталась без питания на девять часов.',
-      'The hospital had no power for nine hours.',
-    )
-  } else if (run.turn === 24) {
-    if (awake('hospital') && awake('water') && awake('radio'))
-      run.status = 'won'
-    else
-      run.reason = tr(
-        'К прибытию помощи требовались больница, водоснабжение и связь.',
-        'Rescue required the hospital, waterworks and radio to be online.',
-      )
-  } else if (run.turn % 6 === 0) {
-    run.status = 'upgrade'
-  }
+  run.reason = lossReason(state, forecast)
   if (run.reason) run.status = 'lost'
-  achievements(run, forecast, run.turn % 6 === 0)
+  else if (run.turn === 24) run.status = 'won'
+  else if (run.turn % 6 === 0) run.status = 'upgrade'
+  achievements(run, forecast, run.status === 'upgrade' || run.status === 'won')
 
   if (run.status === 'playing') {
     const spec = makeChapter(run.chapter, run.seed, run.mode)
     run.crisis = chooseCrisis(spec, run.turn)
     run.choice = null
-    run.actions = phaseActions(run.upgrades, run.turn)
-    applyPending(run)
-    if (run.stability === 0) {
-      run.status = 'lost'
-      run.reason = tr(
-        'Отложенные последствия кризиса обрушили стабильность.',
-        'The delayed effects of a crisis collapsed stability.',
-      )
-    }
+    run.actions = phaseActions(run, run.turn)
   }
   return { ...run, chapterStart: state.chapterStart, undoStack: [] }
 }

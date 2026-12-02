@@ -9,7 +9,7 @@ import { clearGame, exportAnalytics, exportGame, importGame, loadGame, readProfi
 import { dispatchAudio, type AudioSettings, type Signal } from './ui/audio'
 import type { Selection } from './ui/GridMap'
 import { Icon, Logo } from './ui/Icons'
-import { ChoiceCosts, IconButton, nodeName, Operation } from './ui/Operation'
+import { ChoiceEffects, IconButton, nodeName, Operation } from './ui/Operation'
 import { t, type Key, type Language } from './ui/strings'
 
 type ModalName = 'new'|'settings'|'help'|'achievements'|'about'|'choice'|'upgrade'|'result'|'delete'|'dev'
@@ -86,7 +86,7 @@ function MainMenu({lang, hasSave, onOpen, onContinue, onLanguage}: {
     </header>
     <div className="title-content">
       <div className="title-wordmark"><strong>BLACKOUT</strong><strong>72</strong></div>
-      <h1>{text('title')}<br/>{text('subtitle')}</h1>
+      <h1>{text('title')} · 72 {text('hour')}</h1>
       <p>{text('briefing')}</p>
       <div className="title-actions">
         {hasSave && <button className="primary" data-testid="continue" onClick={onContinue}>{text('continue')}<Icon name="next"/></button>}
@@ -107,7 +107,7 @@ function NewOperation({lang, saved, onStart}: {lang: Language; saved: boolean; o
   const text = (key: Key) => t(lang,key)
   const [mode, setMode] = useState<Mode>('campaign')
   const [seed, setSeed] = useState(() => String(randomSeed()))
-  const [difficulty, setDifficulty] = useState<Difficulty>('normal')
+  const [difficulty, setDifficulty] = useState<Difficulty>(saved ? 'normal' : 'easy')
   const valid = /^\d{1,10}$/.test(seed) && Number(seed) <= 4294967295
   return <form className="operation-form" onSubmit={event => {
     event.preventDefault()
@@ -129,6 +129,7 @@ function NewOperation({lang, saved, onStart}: {lang: Language; saved: boolean; o
         {(Object.keys(DIFFICULTIES) as Difficulty[]).map(id => <option key={id} value={id}>{DIFFICULTIES[id].label[lang]}</option>)}
       </select>
     </label>
+    <p className="difficulty-hint">{text(difficulty === 'easy' ? 'easyHint' : difficulty === 'normal' ? 'normalHint' : 'hardHint')}</p>
     {saved && <p className="replace-note">{text('replace')}</p>}
     <button className="primary" type="submit" data-testid={mode === 'campaign' ? 'new-campaign' : 'new-crisis'} disabled={mode==='crisis' && !valid}>{text('start')}<Icon name="next"/></button>
   </form>
@@ -168,9 +169,8 @@ export default function App() {
   const [modal, setModal] = useState<ModalName | null>(null)
   const [toast, setToast] = useState('')
   const [selection, setSelection] = useState<Selection>()
-  const [tutorial, setTutorial] = useState(8)
+  const [tutorial, setTutorial] = useState(false)
   const [profile, setProfile] = useState(readProfile)
-  const [resumeTurn, setResumeTurn] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const sessionStarted = useRef(performance.now())
   const sessionStartedOn = useRef(Date.now())
@@ -238,12 +238,11 @@ export default function App() {
     setProfile(readProfile())
   }
 
-  function openOperation(next: State, tutorialStep = 8) {
+  function openOperation(next: State, showTutorial = false) {
     setState(next)
     setInGame(true)
     setSelection(undefined)
-    setTutorial(tutorialStep)
-    setResumeTurn(false)
+    setTutorial(showTutorial)
     setModal(next.status === 'upgrade' ? 'upgrade' : next.status === 'won' || next.status === 'lost' ? 'result' : null)
   }
 
@@ -256,25 +255,14 @@ export default function App() {
     recordEvent('game_started',{mode,difficulty,seed})
     recordEvent('chapter_started',{chapter:next.chapter,mode,difficulty,seed})
     if (mode === 'campaign') recordEvent('tutorial_started')
-    openOperation(next, mode === 'campaign' ? 0 : 8)
+    openOperation(next, mode === 'campaign')
     store(next)
     dispatchAudio.play('start')
   }
 
-  function updateTutorial(step: number) {
-    if (step === 8 && tutorial !== 8) recordEvent('tutorial_completed')
-    setTutorial(step)
-  }
-
   function select(selection: Selection) {
-    if (!state) return
     setSelection(selection)
     dispatchAudio.play('select')
-    if (tutorial === 0 && selection.type === 'node') updateTutorial(1)
-    else if (tutorial === 1 && selection.type === 'node' && state.nodes.some(node => node.id === selection.id && node.output)) updateTutorial(2)
-    else if (tutorial === 2 && selection.type === 'line') updateTutorial(3)
-    else if (tutorial === 3 && selection.type === 'node' && state.nodes.some(node => node.id === selection.id && node.demand)) updateTutorial(4)
-    else if (tutorial === 5 && selection.type === 'line' && state.lines.some(line => line.id === selection.id && line.damaged)) updateTutorial(6)
   }
 
   const operationSignals: Partial<Record<Op['type'],Signal>> = {
@@ -287,28 +275,20 @@ export default function App() {
     if (next === state) return
     setState(next)
     dispatchAudio.play(operationSignals[op.type] ?? 'switch')
-    if (tutorial === 1 && op.type === 'start') updateTutorial(2)
-    if (tutorial === 2 && op.type === 'toggle') updateTutorial(3)
-    if (tutorial === 4 && op.type === 'priority') updateTutorial(5)
-    if (tutorial === 5 && op.type === 'repair') updateTutorial(6)
     if (op.type === 'choice') {
       recordEvent('event_choice_selected',{crisis:state.crisis,choice:op.index,turn:state.turn})
       setModal(null)
-      setResumeTurn(false)
-      if (resumeTurn) finalize(next)
     }
   }
 
   function accessChoice() {
-    setResumeTurn(false)
     setModal('choice')
     dispatchAudio.play('radio')
   }
 
   function confirm() {
     if (!state || state.status !== 'playing') return
-    if (state.choice === null && CRISES[state.crisis].choices.some((_,index) => perform(state,{type:'choice',index}) !== state)) {
-      setResumeTurn(true)
+    if (state.choice === null) {
       setModal('choice')
       dispatchAudio.play('radio')
       return
@@ -321,8 +301,7 @@ export default function App() {
     if (next === previous) return
     setState(next)
     store(next)
-    if (tutorial >= 0 && tutorial <= 6) updateTutorial(7)
-    else if (tutorial === 7) updateTutorial(8)
+    if (tutorial && next.turn > 1) setTutorial(false)
     dispatchAudio.play(next.status === 'won' ? 'win' : next.status === 'lost' ? 'lose'
       : next.stats.accidents > previous.stats.accidents ? 'fault' : 'turn')
     recordEvent('turn_completed',{turn:next.turn,chapter:next.chapter,stability:next.stability})
@@ -363,7 +342,7 @@ export default function App() {
     sessionStarted.current = performance.now()
     sessionStartedOn.current = Date.now()
     chapterStarted.current = performance.now()
-    openOperation(state, state.mode === 'campaign' && state.turn === 0 ? 0 : 8)
+    openOperation(state, state.mode === 'campaign' && state.turn === 0)
     dispatchAudio.play('start')
   }
 
@@ -400,14 +379,13 @@ export default function App() {
       ? <Operation state={state} lang={lang} forecast={forecast} selection={selection} setSelection={select} onOp={apply}
         onCommit={confirm} onUndo={() => {setState(undo(state)); dispatchAudio.play('switch')}} onSave={() => store(state,true)}
         onMenu={toMenu} onSettings={() => setModal('settings')} onManual={() => setModal('help')} onChoice={accessChoice}
-        tutorial={tutorial} onTutorial={updateTutorial} onDev={() => setModal('dev')} devEnabled={dev}/>
+        tutorial={tutorial} onTutorial={() => {setTutorial(false); if (state.turn > 0) recordEvent('tutorial_completed')}} onDev={() => setModal('dev')} devEnabled={dev}/>
       : <MainMenu lang={lang} hasSave={state !== null} onOpen={setModal} onContinue={continueOperation}
         onLanguage={() => changePreference('language',lang==='ru'?'en':'ru')}/>}
 
     {modal && <Modal key={modal} title={text(titles[modal])} closeLabel={text('close')}
       wide={modal==='choice'||modal==='upgrade'||modal==='result'||modal==='achievements'}
       onClose={modal==='upgrade'||modal==='result' ? undefined : () => {
-        setResumeTurn(false)
         setModal(null)
       }}>
       {modal==='new' && <NewOperation lang={lang} saved={state !== null} onStart={start}/>}
@@ -439,8 +417,8 @@ export default function App() {
           <button className="primary" onClick={() => {clearGame();setState(null);toMenu();setToast(text('deleteDone'))}}>{text('delete')}</button></div>
       </div>}
       {modal==='help' && <div className="modal-copy manual-copy">
-        {(['manual1','manual2','manual3','manual4'] as const).map(key => <p key={key}>{text(key)}</p>)}
-        {inGame && <button className="outline" onClick={() => {setTutorial(0);setModal(null)}}>{text('repeat')}</button>}
+        {(['manual1','manual2','manual4','manual5','manual3','manual6'] as const).map(key => <p key={key}>{text(key)}</p>)}
+        {inGame && state?.mode === 'campaign' && state.turn === 0 && <button className="outline" onClick={() => {setTutorial(true);setModal(null)}}>{text('repeat')}</button>}
       </div>}
       {modal==='about' && <div className="modal-copy">
         <p>{text('authors')}</p>
@@ -459,15 +437,25 @@ export default function App() {
         <h3>{CRISES[state.crisis].title[lang]}</h3>
         <p>{CRISES[state.crisis].description[lang]}</p>
         {threat && <p className="threat-callout"><Icon name="alert"/>{threatName}</p>}
-        {resumeTurn && <small>{text('resolveChoice')}</small>}
+        <small>{text('resolveChoice')}</small>
         <div className="choice-list">
-          {CRISES[state.crisis].choices.map((choice,index) => <button key={choice.label.en} className="choice-option"
-            data-testid={`choice-${index}`} aria-pressed={state.choice===index} disabled={state.choice!==index && perform(state,{type:'choice',index})===state}
-            onClick={() => {if (state.choice===index) setModal(null); else apply({type:'choice',index})}}>
-            <span><strong>{choice.label[lang]}</strong><small>{choice.detail[lang]}</small></span>
-            <ChoiceCosts choice={choice} lang={lang}/>
-          </button>)}
+          {CRISES[state.crisis].choices.map((choice,index) => {
+            const planned = perform(state,{type:'choice',index})
+            const unavailable = state.choice !== index && planned === state
+            return <button key={choice.label.en} className="choice-option"
+              data-testid={`choice-${index}`} aria-pressed={state.choice===index} disabled={unavailable}
+              onClick={() => {if (state.choice===index) setModal(null); else apply({type:'choice',index})}}>
+              <span><strong>{choice.label[lang]}</strong>
+                <ChoiceEffects choice={choice} state={state} planned={unavailable ? null : planned} lang={lang}/>
+              </span>
+            </button>
+          })}
         </div>
+        {state.choice === null && CRISES[state.crisis].choices.every((_, index) =>
+          perform(state, {type:'choice', index}) === state) && <>
+          <p>{text('noReplyHint')}</p>
+          <button className="outline" onClick={() => {setModal(null);finalize(state)}}>{text('noReply')} · {text('confirmTurn')}</button>
+        </>}
       </div>}
       {modal==='upgrade' && state && <div className="upgrade-dialog">
         <h3>{CHAPTERS[state.chapter].title[lang]}</h3>
@@ -508,7 +496,10 @@ export default function App() {
       {modal==='dev' && state && forecast && <DevPanel state={state} forecast={forecast} lang={lang} setState={next => {
         setState(next)
         setSelection(undefined)
-        if (next.status==='won'||next.status==='lost') {store(next);setModal('result')}
+        if (next.status !== 'playing') {
+          store(next)
+          setModal(next.status === 'upgrade' ? 'upgrade' : 'result')
+        }
       }}/>}
     </Modal>}
     {toast && <div className="toast" role="status">{toast}</div>}
