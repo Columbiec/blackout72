@@ -1,3 +1,4 @@
+import { isScenario } from './scenarios'
 import { CHAPTERS, ACHIEVEMENTS, CRISES, UPGRADES } from './content'
 import { rating, type State } from './engine'
 
@@ -52,6 +53,9 @@ function validRun(run: unknown): boolean {
     !int(run.turn, 0, 24) ||
     !int(run.seed, 0, 0xffffffff) ||
     (run.mode !== 'campaign' && run.mode !== 'crisis') ||
+    (run.scenario !== undefined && !isScenario(run.scenario)) ||
+    (run.radioMemory !== undefined && (!Array.isArray(run.radioMemory) ||
+      !run.radioMemory.every(value => value === 'pump-kit' || value === 'relay-team'))) ||
     !['easy', 'normal', 'hard'].includes(String(run.difficulty)) ||
     !['playing', 'upgrade', 'won', 'lost'].includes(String(run.status)) ||
     !int(run.fuel) ||
@@ -195,6 +199,7 @@ export function importGame(raw: string): State | null {
   if (
     !validRun(state) ||
     !validRun(state.chapterStart) ||
+    (state.tutorialDismissed !== undefined && typeof state.tutorialDismissed !== 'boolean') ||
     !Array.isArray(state.undoStack) ||
     state.undoStack.length > 40 ||
     !state.undoStack.every(validRun)
@@ -208,25 +213,37 @@ export function loadGame(): State | null {
   return raw ? importGame(raw) : null
 }
 
-export function readProfile(): { achievements: string[]; best: number } {
+export function readProfile() {
   const parsed = parse(read(PROFILE))
-  return object(parsed) && strings(parsed.achievements) && int(parsed.best)
-    ? { achievements: parsed.achievements, best: parsed.best }
-    : { achievements: [], best: 0 }
+  const best = { easy: 0, normal: 0, hard: 0 }
+  if (!object(parsed)) return { achievements: [], best }
+  const storedBest = parsed.best
+  for (const difficulty of Object.keys(best) as (keyof typeof best)[]) {
+    if (object(storedBest) && int(storedBest[difficulty]))
+      best[difficulty] = storedBest[difficulty]
+  }
+  return {
+    achievements: strings(parsed.achievements) ? parsed.achievements : [],
+    best,
+    // Older profiles lack the difficulty associated with their single record.
+    ...(int(parsed.best) ? { legacyBest: parsed.best }
+      : int(parsed.legacyBest) ? { legacyBest: parsed.legacyBest } : {}),
+  }
 }
 
 export function saveGame(state: State) {
   const profile = readProfile()
+  if (state.status === 'won') {
+    const { difficulty } = state
+    profile.best[difficulty] = Math.max(profile.best[difficulty], rating(state))
+  }
   write(
     PROFILE,
     JSON.stringify({
+      ...profile,
       achievements: [
         ...new Set([...profile.achievements, ...state.achievements]),
       ],
-      best:
-        state.status === 'won'
-          ? Math.max(profile.best, rating(state))
-          : profile.best,
     }),
   )
   return write(SAVE, exportGame(state))

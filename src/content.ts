@@ -67,7 +67,10 @@ export interface ResourceEffect {
   stability?: number
   trust?: number
 }
+export type RadioMemory = 'pump-kit' | 'relay-team'
+
 export interface Choice extends ResourceEffect {
+  remember?: RadioMemory
   label: Text
   delayed?: ResourceEffect & { in: number }
   requirePowered?: string
@@ -75,6 +78,7 @@ export interface Choice extends ResourceEffect {
   output?: { target: string; delta: number }
   shield?: string
   cancelThreat?: boolean
+  suspend?: string
 }
 export interface Threat {
   kind: 'line' | 'node' | 'power'
@@ -953,8 +957,8 @@ const crises = [
         { parts: -2, cancelThreat: true },
       ),
       choice(
-        'Обесточить станцию',
-        'Shut down the bank',
+        'Оставить аккумуляторную без новых деталей',
+        'Leave the battery bank as is',
         { parts: 1 },
       ),
     ],
@@ -1052,8 +1056,8 @@ const crises = [
         { parts: -2, cancelThreat: true },
       ),
       choice(
-        'Свернуть передачу',
-        'End transmission',
+        'Снять усилитель и сохранить детали',
+        'Take down the amplifier and retain the parts',
         { parts: 2 },
       ),
     ],
@@ -1216,8 +1220,8 @@ const crises = [
         { parts: -2, cancelThreat: true },
       ),
       choice(
-        'Отсоединить пролёт',
-        'Isolate the span',
+        'Оставить муфту без уплотнителя',
+        'Leave the joint unsealed',
         { stability: 2 },
       ),
     ],
@@ -1309,7 +1313,7 @@ const crises = [
       choice(
         'Отключить передатчик',
         'Go radio silent',
-        { fuel: 2 },
+        { fuel: 2, suspend: 'radio' },
       ),
     ],
     { kind: 'node', target: 'radio' },
@@ -1484,8 +1488,69 @@ const crises = [
   ),
 ]
 
+const linkedCrises = [
+  crisis('pump-kit', 'Вера · Запасная муфта', 'Vera · A spare coupling',
+    '«Диспетчер, Вера с насосной. На второй насос нужна муфта. Если отложите одну сегодня, к 24-му часу мы её поставим».',
+    '“Dispatch, Vera at the pumps. Our second pump needs a coupling. Set one aside now and we can fit it by hour 24.”', [
+      choice('Отложить муфту для Веры', 'Set a coupling aside for Vera', {parts:-1, trust:3, remember:'pump-kit'}),
+      choice('Оставить детали бригаде диспетчерской', 'Keep the parts with the dispatch crew', {fuel:1}),
+    ]),
+  crisis('pump-ready', 'Вера · Второй насос готов', 'Vera · Second pump ready',
+    '«Муфту поставили. Включите насосную, и мы заполним резервуар к вечеру».',
+    '“Coupling’s in. Power the pumping station and we’ll fill the reservoir by evening.”', [
+      choice('Запустить второй насос', 'Start the second pump', {requirePowered:'water', demand:{target:'water', delta:1}, stability:7, trust:4}),
+      choice('Держать второй насос в резерве', 'Keep the second pump on standby', {stability:2}),
+    ]),
+  crisis('pump-wait', 'Вера · Один насос на весь район', 'Vera · One pump for the district',
+    '«Муфты так и нет. Второй насос не запустить. Можем купить воду у дорожников, если дадите топливо».',
+    '“Still no coupling. The second pump is out. The road crew can spare some water if we send fuel.”', [
+      choice('Отправить топливо за водой', 'Trade fuel for water', {fuel:-1, stability:5, trust:3}),
+      choice('Оставить район на одном насосе', 'Keep the district on one pump', {stability:1}),
+    ]),
+  crisis('relay-team', 'Антон · Дежурство у передатчика', 'Anton · A crew for the transmitter',
+    '«Антон, станция связи. Мачту раскачивает. Выделите человека на ночное дежурство, и в следующий фронт я не останусь один».',
+    '“Anton at the radio station. The mast’s swaying. Send someone for the night shift and I’ll have help when the next front hits.”', [
+      choice('Выделить человека на дежурство', 'Assign a relief operator', {actions:-1, trust:3, remember:'relay-team'}),
+      choice('Оставить бригаду на линии', 'Keep the crew on cable duty', {parts:1}),
+    ]),
+  crisis('relay-ready', 'Антон · Два человека на мачте', 'Anton · Two hands on the mast',
+    '«Напарник уже здесь. Пока я веду эфир, он закрепит растяжку. Можем остаться на частоте».',
+    '“My relief’s here. He can secure the guy wire while I keep transmitting. We can stay on frequency.”', [
+      choice('Удерживать связь', 'Stay on the air', {cancelThreat:true, requirePowered:'radio', trust:4}),
+      choice('Снять передатчик с эфира на смену', 'Take the transmitter off air for the shift', {cancelThreat:true, suspend:'radio', fuel:1}),
+    ], {kind:'node', target:'radio'}),
+  crisis('relay-alone', 'Антон · Растяжка сорвана', 'Anton · Guy wire down',
+    '«Я у пульта один. Если пришлёте бригаду и крепёж, удержим мачту. Иначе придётся гасить передатчик».',
+    '“I’m alone at the desk. Send a crew and some hardware and we can save the mast. Otherwise I’ll have to shut down.”', [
+      choice('Отправить бригаду с крепежом', 'Send a crew with hardware', {actions:-1, parts:-1, cancelThreat:true}),
+      choice('Отключить передатчик на смену', 'Shut down the transmitter for the shift', {cancelThreat:true, suspend:'radio', fuel:1}),
+    ], {kind:'node', target:'radio'}),
+]
+
+const demoCrises = [
+  crisis('demo-start', 'Пуск ТЭЦ', 'Station startup',
+    '«ТЭЦ готова. Дайте пуск и замкните западный фидер. Больница на прямом кабеле, насосная и дома за подстанцией».',
+    '“Station ready. Start the diesel and close the west feeder. The hospital has a direct cable. The pumps and housing are beyond the substation.”', [
+      choice('Принять доклад', 'Acknowledge the report', {}),
+    ]),
+  crisis('demo-heat', 'Горячий западный фидер', 'West feeder running hot',
+    '«Насосная и дома вместе выбирают весь лимит. При третьей отметке защита выбьет фидер. Снимите часть нагрузки или придержите линию до конца смены. После девятого часа ждём обледенения мачты. На её крепёж нужны две детали».',
+    '“The pumps and housing fill the feeder. At heat level three the breaker will trip. Shed some load or protect the cable for this shift. Ice is due on the mast after hour nine. We’ll need two spare parts to brace it.”', [
+      choice('На смену снять нагрузку с домов', 'Take housing off the feeder for this shift', {suspend:'housing'}),
+      choice('Оставить дома в очереди на питание', 'Keep housing in the supply queue', {}),
+    ]),
+  crisis('demo-pumps', 'Муфта или крепёж', 'Coupling or mast brace',
+    '«Течёт ввод насосной. Две детали уйдут на муфту. Если поберечь их для мачты, насосы придётся отключить до следующего дежурства».',
+    '“The pump inlet is leaking. The coupling needs two parts. Save those parts for the mast and the pumps will be out until the next crew arrives.”', [
+      choice('Поставить муфту на ввод насосной', 'Fit the pump coupling now', {parts:-2, cancelThreat:true, requirePowered:'water', trust:4}),
+      choice('Оставить крепёж для мачты', 'Save the hardware for the mast', {cancelThreat:true, suspend:'water'}),
+    ], {kind:'node', target:'water'}),
+]
+
+export const STORY_CRISIS_IDS = [...linkedCrises, ...demoCrises].map(event => event.id)
+
 export const CRISES: Record<string, Crisis> = Object.fromEntries(
-  crises.map((event) => [event.id, event]),
+  [...crises, ...linkedCrises, ...demoCrises].map((event) => [event.id, event]),
 )
 
 function progress(
@@ -1601,8 +1666,8 @@ export const UPGRADES: ProgressItem[] = [
     'radio',
     'Запасная частота',
     'Backup Frequency',
-    'Погода не выведет станцию связи из строя. Для усилителя и полной сводки хватит обычной мощности.',
-    'Weather cannot disable the radio. Its amplifier and full report need no extra power.',
+    'Защищает станцию связи от погодных отказов. Для усилителя и полной сводки хватит обычной мощности. Приказ отключить передатчик действует и с этим улучшением.',
+    'Protects the station from weather damage. Its amplifier and full report need no extra power. A shutdown order still takes the transmitter offline.',
   ),
   progress(
     'cooling',

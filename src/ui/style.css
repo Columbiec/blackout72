@@ -446,3 +446,24 @@ legend, .form-field > span { display: block; color: var(--muted); margin: 0 0 .5
 .choice-option small + small { margin-top: .18rem }
 .fatal-forecast { display: flex; align-items: center; gap: .45rem; padding: .45rem .8rem; color: var(--danger); background: #302523; font-size: .8rem }
 .fatal-forecast svg { flex: 0 0 1rem; width: 1rem; height: 1rem }
+
+.order-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem }
+.order-preview { padding-inline: .5rem; gap: .25rem; font-size: .73rem }
+.order-preview svg { width: .9rem; height: .9rem }
+.forecast-comparison { padding: .55rem .7rem; border-bottom: 1px solid var(--edge); background: var(--surface) }
+.comparison-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .83rem }
+.comparison-heading strong { flex: 1 1 10rem }
+.comparison-heading .outline { padding: .35rem .5rem; font-size: .75rem }
+.forecast-comparison p { margin: .4rem 0; font-size: .74rem }
+.comparison-changes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: .3rem .6rem; list-style: none; margin: 0; padding: 0; max-height: 7rem; overflow: auto }
+.map-jump { padding: 0; text-align: start; font-size: .74rem; line-height: 1.35; text-decoration: underline; text-underline-offset: .15em }
+.map-jump small { display: block; font-size: .69rem }
+.map-line.map-change { --wire-shadow: var(--accent) }
+.map-node.map-change .node-symbol { outline: 2px solid var(--accent); outline-offset: 3px }
+.map-node.map-unchanged:not(.selected), .map-line.map-unchanged:not(.selected) { opacity: .56 }
+.demo-services { display: grid; gap: .25rem; padding-inline-start: 1.1rem }
+@media (max-width: 580px) {
+  .order-preview { min-width: 2.75rem }
+  .incident-dialog .order-preview { font-size: 0 }
+  .incident-dialog .order-preview svg { width: 1.1rem; height: 1.1rem }
+}

@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from './Icons'
 
 export interface MapNode {
@@ -30,6 +30,9 @@ interface MapProps {
   size: number
   chapter: number
   selection?: Selection
+  mapFocus?: Selection
+  changedNodes?: ReadonlySet<string>
+  changedLines?: ReadonlySet<string>
   onSelect?: (selection: Selection) => void
   mapLabel: string
   zoomIn: string
@@ -95,9 +98,21 @@ function Terrain({ chapter, miniature }: { chapter: number; miniature: boolean }
   </g>
 }
 
-export function GridMap({nodes, lines, size, chapter, selection, onSelect, mapLabel, zoomIn, zoomOut, zoomReset, north, weather, miniature = false}: MapProps) {
+export function GridMap({nodes, lines, size, chapter, selection, mapFocus, changedNodes, changedLines, onSelect, mapLabel, zoomIn, zoomOut, zoomReset, north, weather, miniature = false}: MapProps) {
   const [zoom, setZoom] = useState(1)
   const svgId = useId()
+  const viewport = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!mapFocus || !viewport.current) return
+    const map = viewport.current
+    const target = Array.from(map.querySelectorAll('[data-testid]')).find(el =>
+      el.getAttribute('data-testid') === `${mapFocus.type}-${mapFocus.id}`)
+    if (!target) return
+    const box = target.getBoundingClientRect()
+    const frame = map.getBoundingClientRect()
+    map.scrollBy(box.left + box.width / 2 - frame.left - frame.width / 2,
+      box.top + box.height / 2 - frame.top - frame.height / 2)
+  }, [mapFocus])
   const byId = new Map(nodes.map(node => [node.id, node]))
   const coordinate = (node: MapNode) => {
     const x = base + (width - base * 2) * node.x / Math.max(1, size - 1)
@@ -106,7 +121,7 @@ export function GridMap({nodes, lines, size, chapter, selection, onSelect, mapLa
   }
 
   return <div className={`map-screen chapter-${chapter} ${miniature ? 'miniature' : ''}`}>
-    <div className="map-viewport">
+    <div className="map-viewport" ref={viewport}>
       <div className="map-content" style={{'--map-zoom': zoom, '--map-steps':size - 1} as CSSProperties}>
         <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="map-graphics" role="img" aria-label={mapLabel}>
           <defs>
@@ -127,7 +142,7 @@ export function GridMap({nodes, lines, size, chapter, selection, onSelect, mapLa
             const bend = Math.abs(b.x - a.x) < 1 || Math.abs(b.y - a.y) < 1 ? a.y : (a.y + b.y) / 2
             const path = bend === a.y ? `M${a.x} ${a.y}L${b.x} ${b.y}`
               : `M${a.x} ${a.y}V${bend}H${b.x}V${b.y}`
-            return <g key={line.id} className={`map-line state-${line.state} ${selected ? 'selected' : ''}`}>
+            return <g key={line.id} className={`map-line state-${line.state} ${selected ? 'selected' : ''} ${changedLines?.has(line.id) ? 'map-change' : changedLines ? 'map-unchanged' : ''}`}>
               <path className="wire-base" d={path}/>
               <path className="wire-core" d={path}/>
               {line.state === 'powered' && <path className="wire-current" d={path}/>}
@@ -142,7 +157,7 @@ export function GridMap({nodes, lines, size, chapter, selection, onSelect, mapLa
           {nodes.map(node => {
             const {x, y} = coordinate(node)
             const selected = selection?.type === 'node' && selection.id === node.id
-            const className = `map-node state-${node.state} ${selected ? 'selected' : ''}`
+            const className = `map-node state-${node.state} ${selected ? 'selected' : ''} ${changedNodes?.has(node.id) ? 'map-change' : changedNodes ? 'map-unchanged' : ''}`
             const style = {left: `${x * 100 / width}%`, top: `${y * 100 / height}%`}
             const label = <><span className="node-symbol"><Icon name={node.symbol}/></span>
               <span className="node-label">{node.label}</span>

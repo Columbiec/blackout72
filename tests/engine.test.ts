@@ -27,6 +27,8 @@ import { simulateNetwork } from '../src/simulation'
 import { exportGame, importGame } from '../src/storage'
 
 const game = () => newGame({ mode: 'campaign', seed: 72, difficulty: 'normal' })
+const reply = (state: State, index = 0) => perform(state, { type: 'choice', index })
+const resolveShift = (state: State, index = 0) => commit(reply(state, index))
 const site = (
   id: string,
   kind: Node['kind'],
@@ -216,6 +218,7 @@ describe('Campaign and persistence', () => {
     expect(state.actions).toBe(0)
     expect(undo(state)).toEqual(before)
     expect(initial.nodes.find((n) => n.id === 'generator')?.active).toBe(false)
+    state = reply(state)
     const forecast = predict(state)
     expect(predict(state)).toEqual(forecast)
     const result = commit(state)
@@ -228,7 +231,7 @@ describe('Campaign and persistence', () => {
     const hazard = CRISES[state.crisis].threat!
     state = perform(state, { type: 'protect', id: hazard.target })
     expect(state.parts).toBe(state.chapterStart.parts - 1)
-    const protectedResult = commit(state)
+    const protectedResult = resolveShift(state)
     const equipment = [...protectedResult.nodes, ...protectedResult.lines].find(
       (entry) => entry.id === hazard.target,
     )
@@ -245,7 +248,7 @@ describe('Campaign and persistence', () => {
   })
   it('loses after three unpowered hospital shifts and retries the original chapter snapshot', () => {
     const initial = game()
-    const result = commit(commit(commit(initial)))
+    const result = resolveShift(resolveShift(resolveShift(initial)))
     expect(result.status).toBe('lost')
     expect(result.reason?.en).toContain('nine hours')
     expect(retryChapter(result)).toEqual(initial)
@@ -287,7 +290,7 @@ describe('Campaign and persistence', () => {
       (node) => node.id === 'generator',
     )!.output
     expect(
-      commit(finalState).nodes.find((node) => node.id === 'generator')?.output,
+      resolveShift(finalState).nodes.find((node) => node.id === 'generator')?.output,
     ).toBe(output)
   })
   it('round-trips planned operations and rejects damaged or incompatible saves', () => {
@@ -314,15 +317,15 @@ describe('Campaign and persistence', () => {
     expect(undo(paid)).toEqual(planned)
   })
   it('keeps outage time across sectors and lets a supplied hospital recover', () => {
-    const end = commit({...game(),turn:5,hospitalOut:1})
+    const end = resolveShift({...game(),turn:5,hospitalOut:1})
     expect(end.status).toBe('upgrade')
     const next = selectUpgrade(end,options(end)[0])
     expect(next.hospitalOut).toBe(2)
-    expect(commit(next).hospitalOut).toBe(0)
+    expect(resolveShift(next).hospitalOut).toBe(0)
     const offline = perform(next,{type:'start',id:'generator'})
     expect(lossReason(offline,predict(offline))?.en).toContain('nine hours')
-    expect(commit(offline).status).toBe('lost')
-    expect(retryChapter(commit(offline))).toEqual(next)
+    expect(resolveShift(offline).status).toBe('lost')
+    expect(retryChapter(resolveShift(offline))).toEqual(next)
   })
   it('delivers promised supplies after restocking at the sector boundary', () => {
     const state = perform({...game(),turn:5,fuel:0,crisis:'leak-inspection'}, {type:'choice',index:0})
@@ -336,8 +339,8 @@ describe('Campaign and persistence', () => {
   })
   it('predicts a missed final service and zero stability before committing', () => {
     const final = {...jumpToChapter(game(),3), turn:23}
-    const noHospital = perform(final,{type:'toggle',id:'hospital-feed'})
-    for (const plan of [noHospital, {...game(),stability:1}]) {
+    const noHospital = reply(perform(final,{type:'toggle',id:'hospital-feed'}))
+    for (const plan of [noHospital, reply({...game(),stability:1})]) {
       const expected = lossReason(plan,predict(plan))
       expect(expected).not.toBeNull()
       expect(commit(plan)).toMatchObject({status:'lost',reason:expected})
@@ -350,11 +353,39 @@ describe('Campaign and persistence', () => {
       chapter.schedule.forEach((events, shift) => {
         for (const id of events) {
           const base = {...jumpToChapter(game(),i),crisis:id,turn:i*6+shift,stability:65,trust:60}
-          for (const [index] of CRISES[id].choices.entries()) {
+          for (const [index, choice] of CRISES[id].choices.entries()) {
             const state = perform(base,{type:'choice',index})
             expect(state.choice).toBe(index)
             const f = predict(state)
             const next = commit(state)
+            const supplied = (equipment: string) => f.powered.includes(equipment)
+            const fulfilled = !choice.requirePowered || supplied(choice.requirePowered)
+            const effect = (resource: 'fuel' | 'parts') =>
+              fulfilled ? choice[resource] ?? 0 : Math.min(choice[resource] ?? 0, 0)
+            const due = choice.delayed && fulfilled ? base.turn + choice.delayed.in : null
+            const delivered = due !== null && due <= next.turn && (next.turn % 6 !== 0 || next.turn === 24)
+            expect(next.fuel).toBe(base.fuel + effect('fuel') - f.fuelSpent +
+              Number(supplied('warehouse') && base.turn % 3 === 1) +
+              (delivered ? choice.delayed!.fuel ?? 0 : 0))
+            expect(next.parts).toBe(base.parts + effect('parts') +
+              Number(supplied('warehouse') && base.turn % 2 === 1) +
+              (delivered ? choice.delayed!.parts ?? 0 : 0))
+            if (due !== null && !delivered) expect(next.pending).toContainEqual({ ...choice.delayed, turn: due })
+            if (due === null || delivered) expect(next.pending).toEqual([])
+            if (choice.demand) {
+              const { target, delta } = choice.demand
+              const original = base.nodes.find(node => node.id === target)!.demand!
+              const trial = Math.max(1, original + delta)
+              expect(f.demandByNode[target]).toBe(trial)
+              expect(next.nodes.find(node => node.id === target)!.demand).toBe(fulfilled ? trial : original)
+            }
+            if (choice.suspend) expect(supplied(choice.suspend)).toBe(false)
+            const threat = CRISES[id].threat
+            if (threat) {
+              expect(f.threats.includes(threat.target)).toBe(!choice.cancelThreat)
+              if (!choice.cancelThreat && threat.kind !== 'power')
+                expect([...next.nodes, ...next.lines].find(item => item.id === threat.target)?.damaged).toBe(true)
+            }
             expect(next).toMatchObject({fuel:f.fuel,parts:f.parts,trust:f.trust,stability:f.stability,lastPowered:f.powered})
             expect(next.stats.accidents-base.stats.accidents).toBe(f.faults.length)
             expect(next.reason).toEqual(lossReason(state,f))
@@ -371,14 +402,14 @@ describe('Campaign and persistence', () => {
     expect(perform(initial,{type:'rotate',id:'west'})).toBe(initial)
     const dispatched = perform(initial,{type:'crew',id:'west-housing'})
     expect(perform(dispatched,{type:'repair',id:'west-housing'})).toBe(dispatched)
-    expect(commit(dispatched).stats.repairs).toBe(1)
+    expect(resolveShift(dispatched).stats.repairs).toBe(1)
   })
   it('credits averted radio threats and keeps the backup frequency at its advertised load', () => {
     const storm = {...jumpToChapter(game(),2),upgrades:['radar']}
     const cancelled = perform(storm,{type:'choice',index:0})
     expect(predict(cancelled).threats).toEqual([])
     expect(commit(cancelled).sectorStats).toMatchObject({shields:1,radar:0})
-    expect(commit(storm).sectorStats).toMatchObject({shields:1,radar:1})
+    expect(resolveShift(storm, 1).sectorStats).toMatchObject({shields:1,radar:1})
     const radio = {...jumpToChapter(game(),3), upgrades:['radio']}
     expect(predict(perform(radio,{type:'choice',index:0})).demandByNode.radio).toBe(1)
   })
@@ -388,7 +419,7 @@ describe('Campaign and persistence', () => {
     const mobile = jumpToChapter({...easy,upgrades:['mobile']},3)
     expect(mobile.actions).toBe(5)
     expect(importGame(exportGame(mobile))).toEqual(mobile)
-    expect(commit(mobile).actions).toBe(4)
+    expect(resolveShift(mobile).actions).toBe(4)
   })
   it('uses valid content references and creates reproducible, distinct seeded maps', () => {
     expect(CHAPTERS).toHaveLength(4)
