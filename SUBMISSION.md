@@ -1,4 +1,4 @@
-# BLACKOUT 72 · GamesUp42 R&D
+# BLACKOUT 72 · GamesUp42
 
 Материалы для самостоятельной проверки и заполнения [официальной анкеты](https://gamesup42.com/hr-game-prototype/#brief).
 
@@ -28,7 +28,7 @@
 
 A geomagnetic storm has knocked out the city. The dispatcher has 72 hours, limited fuel, and three work actions per turn. The player runs the emergency grid to keep hospitals, water pumps, and radio links online. The forecast shows power routes and possible failures. A cable at capacity heats up, and if it trips, the extra load can bring down another route. Keeping a hospital online may mean cutting power to a district. Four campaign maps introduce the rules, while a seeded crisis mode changes the starting conditions and events.
 
-On Steam we would position BLACKOUT 72 as a compact, combat-free tactics game built around replayable grid problems. The browser prototype and a Steam demo would be free. The paid release would offer two cities and a seeded crisis mode. The proposed US test price is $12.99. The scope is planned for six months with a small team.
+On Steam we would position BLACKOUT 72 as a compact, combat-free tactics game built around replayable grid problems. The browser game and a Steam demo would be free. The paid release would offer two cities and a seeded crisis mode. The proposed US test price is $12.99. The scope is planned for six months with a small team.
 
 ## Elevator pitch
 
