@@ -108,7 +108,7 @@ small { font-size: .75rem }
   display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(26rem, 3.35fr) minmax(13rem, 1.12fr);
   align-items: stretch; min-height: 0;
 }
-.mission-panel { padding: 1.25rem; border-right: 1px solid var(--edge); overflow-wrap: anywhere }
+.operation-workspace > .mission-panel { padding: 1.25rem; border-right: 1px solid var(--edge); overflow-wrap: anywhere }
 .sector-heading { border-bottom: 1px solid var(--edge); padding-bottom: 1rem }
 .chapter-index { display: flex; align-items: center; justify-content: space-between; gap: .6rem; color: var(--green); font: .72rem var(--mono) }
 .chapter-dots { display: flex; gap: .2rem }
@@ -274,7 +274,7 @@ li::marker { color: var(--green) }
 .command-actions svg { width: .95rem; height: .95rem }
 
 .minimal .operation-workspace { grid-template-columns: minmax(0,1fr) minmax(13rem,22%) }
-.minimal .mission-panel { display: none }
+.minimal .operation-workspace > .mission-panel { display: none }
 
 .dialog { background: var(--surface); color: var(--text); border: 1px solid #5b7066; border-radius: 2px; max-height: min(84dvh, 50rem); max-width: min(30rem, calc(100vw - 2rem)); width: 100%; padding: 0 }
 .dialog.wide { max-width: min(43rem, calc(100vw - 2rem)) }
@@ -343,11 +343,11 @@ legend, .form-field > span { display: block; color: var(--muted); margin: 0 0 .5
 @media (min-width: 851px) {
   .operation { height: 100svh }
   .operation-workspace { overflow: hidden }
-  .mission-panel, .equipment-panel { min-height: 0; overflow-y: auto; scrollbar-width: thin }
+  .operation-workspace > .mission-panel, .equipment-panel { min-height: 0; overflow-y: auto; scrollbar-width: thin }
 }
 @media (max-width: 1150px) {
   .operation-workspace { grid-template-columns: minmax(10rem, 1fr) minmax(22rem, 3fr) minmax(11rem, 1.15fr) }
-  .mission-panel { padding: .85rem }
+  .operation-workspace > .mission-panel { padding: .85rem }
   .equipment-panel { padding: .85rem .65rem }
   .tutorial { align-items: flex-start }
   .tutorial-buttons { flex-direction: column-reverse; gap: .18rem; align-items: flex-end }
@@ -355,7 +355,7 @@ legend, .form-field > span { display: block; color: var(--muted); margin: 0 0 .5
 @media (max-width: 850px) {
   .map-screen { min-height: clamp(22rem, 85vw, 36rem) }
   .operation-workspace { grid-template-columns: minmax(0, 1fr) minmax(10.5rem,27%) }
-  .mission-panel { grid-column: 1/-1; display: grid; grid-template-columns: 1.3fr 1fr; gap: .6rem 1rem; border-right: 0; border-bottom: 1px solid var(--edge); padding: .75rem 1rem }
+  .operation-workspace > .mission-panel { grid-column: 1/-1; display: grid; grid-template-columns: 1.3fr 1fr; gap: .6rem 1rem; border-right: 0; border-bottom: 1px solid var(--edge); padding: .75rem 1rem }
   .sector-heading { border: 0; padding-bottom: 0 }
   .mission-objectives { padding: 0; order: 3 }
   .journal { display: none }
@@ -397,7 +397,7 @@ legend, .form-field > span { display: block; color: var(--muted); margin: 0 0 .5
   .resource:nth-child(-n+3) { border-bottom: 1px solid var(--edge) }
   .resource-reading b { font-size: .82rem }
   .operation-workspace, .minimal .operation-workspace { display: flex; flex-direction: column }
-  .mission-panel { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; padding: .55rem .6rem }
+  .operation-workspace > .mission-panel { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; padding: .55rem .6rem }
   .sector-heading h1 { font-size: 1.05rem; margin-block: .3rem }
   .sector-heading p, .radio-card p, .mission-objectives li { font-size: .67rem }
   .mission-objectives { grid-column: 1/-1 }

@@ -11,7 +11,7 @@ import {
   type RadioMemory,
   type Text,
 } from './content'
-import { configureOpening, type ScenarioId } from './scenarios'
+import { configureOpening, isScenario, scenarioQuota, scenarioReward, SCENARIO_STORIES, type ScenarioId } from './scenarios'
 import { simulateNetwork, type Forecast, type StabilityChange } from './simulation'
 
 export type { Forecast } from './simulation'
@@ -84,6 +84,7 @@ interface Run extends GameSettings {
   hospitalOut: number
   pending: Pending[]
   radioMemory?: RadioMemory[]
+  scenarioMilestones?: number
   lastPowered: string[]
   servedIds: string[]
   stats: {
@@ -178,6 +179,9 @@ export const shiftLimit = (settings: GameSettings) => settings.scenario === 'dem
 function prepareSector(previous: Run, chapter: number, turn: number): State {
   const spec = sectorSpec(previous, chapter)
   const difficulty = DIFFICULTIES[previous.difficulty]
+  const reward = isScenario(previous.scenario)
+    ? scenarioReward(previous.scenario, previous.scenarioMilestones ?? 0, chapter)
+    : undefined
   const has = (id: string) => previous.upgrades.includes(id)
   const nodes: Node[] = spec.nodes.map((node) => ({
     ...node,
@@ -219,10 +223,10 @@ function prepareSector(previous: Run, chapter: number, turn: number): State {
     lines,
     fuel:
       cap(previous.fuel, Math.max(1, spec.fuel + difficulty.fuel)) +
-      (has('fuel') ? 3 : 0),
+      (has('fuel') ? 3 : 0) + (reward === 'fuel' ? 2 : 0),
     parts:
       cap(previous.parts, Math.max(1, spec.parts + difficulty.parts)) +
-      (has('warehouse') ? 2 : 0),
+      (has('warehouse') ? 2 : 0) + (reward === 'parts' ? 1 : 0),
     actions: phaseActions(previous, turn),
     choice: null,
     crisis: chooseCrisis(spec, {...previous, turn}),
@@ -269,6 +273,7 @@ export function newGame(settings: GameSettings): State {
       log: [],
       decisions: [],
       radioMemory: [],
+      ...(isScenario(settings.scenario) ? { scenarioMilestones: 0 } : {}),
       reason: null,
       pending: [],
       lastPowered: [],
@@ -779,6 +784,15 @@ export function commit(state: State): State {
   if (run.reason) run.status = 'lost'
   else if (run.turn === shiftLimit(run)) run.status = 'won'
   else if (run.turn % 6 === 0) run.status = 'upgrade'
+  if (isScenario(run.scenario) && (run.status === 'upgrade' || run.status === 'won')) {
+    const objective = SCENARIO_STORIES[run.scenario][run.chapter]
+    if (run.sectorStats[objective.site] >= scenarioQuota) {
+      run.scenarioMilestones = (run.scenarioMilestones ?? 0) | (1 << run.chapter)
+      run.log.unshift(tr(`Задача выполнена · ${objective.title.ru}.`, `Objective met · ${objective.title.en}.`))
+    } else {
+      run.log.unshift(tr(`Задача сорвалась · ${objective.title.ru}.`, `Objective missed · ${objective.title.en}.`))
+    }
+  }
   if (run.scenario !== 'demo') achievements(run, forecast, run.status === 'upgrade' || run.status === 'won')
 
   if (run.status === 'playing') {

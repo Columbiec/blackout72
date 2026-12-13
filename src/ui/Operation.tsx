@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CHAPTERS, CRISES, type Choice, type NodeKind } from '../content'
-import { DEMO, SCENARIOS } from '../scenarios'
+import { DEMO, isScenario, scenarioQuota, SCENARIO_STORIES } from '../scenarios'
 import { availableSupplies, demandAfterChoice, hasSwitchablePort, lossReason, perform, predict, shiftLimit, trainingStartupPending, type Forecast, type Line, type Node, type Op, type State } from '../engine'
 import { tripThreshold } from '../simulation'
 import { GridMap, type MapLine, type MapNode, type Selection } from './GridMap'
@@ -409,7 +409,8 @@ export function Operation(props: OperationProps) {
   useEffect(() => {
     if (trial) document.getElementById('grid-network')?.scrollIntoView({block:'start'})
   }, [trial])
-  const opening = state.scenario === 'demo' ? DEMO : state.scenario && state.chapter === 0 ? SCENARIOS[state.scenario] : null
+  const objective = isScenario(state.scenario) ? SCENARIO_STORIES[state.scenario][state.chapter] : null
+  const opening = state.scenario === 'demo' ? DEMO : objective
   const limit = shiftLimit(state)
   const chapter = CHAPTERS[state.chapter]
   const crisis = CRISES[state.crisis]
@@ -484,9 +485,17 @@ export function Operation(props: OperationProps) {
           <h1>{(opening ?? chapter).title[lang]}</h1>
           <p>{(opening ?? chapter).brief[lang]}</p>
         </div>
-        {!opening && <section className="mission-objectives">
+        {state.scenario !== 'demo' && <section className="mission-objectives">
           <h2 className="panel-title">{text('objectives')}</h2>
-          <ul>{chapter.objectives.map(objective => <li key={objective.en}>{objective[lang]}</li>)}</ul>
+          <ul>
+            {chapter.objectives.map(goal => <li key={goal.en}>{goal[lang]}</li>)}
+            {objective && <li data-testid="scenario-objective">
+              {nodeName(state.nodes, objective.site, lang)} · {state.sectorStats[objective.site]}/{scenarioQuota}
+              {lang === 'ru' ? ' смен с питанием' : ' shifts powered'}
+              {state.chapter < 3 && (lang === 'ru' ? objective.reward === 'fuel' ? ' · +2 топлива в новом секторе'
+                : ' · +1 запчасть в новом секторе' : objective.reward === 'fuel' ? ' · +2 fuel next sector' : ' · +1 spare part next sector')}
+            </li>}
+          </ul>
         </section>}
         <section className="radio-card">
           <h2 className="panel-title"><Icon name="comms"/>{text('incident')}</h2>

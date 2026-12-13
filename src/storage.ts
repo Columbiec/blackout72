@@ -54,6 +54,7 @@ function validRun(run: unknown): boolean {
     !int(run.seed, 0, 0xffffffff) ||
     (run.mode !== 'campaign' && run.mode !== 'crisis') ||
     (run.scenario !== undefined && !isScenario(run.scenario)) ||
+    (run.scenarioMilestones !== undefined && !int(run.scenarioMilestones, 0, 15)) ||
     (run.radioMemory !== undefined && (!Array.isArray(run.radioMemory) ||
       !run.radioMemory.every(value => value === 'pump-kit' || value === 'relay-team'))) ||
     !['easy', 'normal', 'hard'].includes(String(run.difficulty)) ||

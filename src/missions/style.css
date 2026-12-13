@@ -1,0 +1,162 @@
+.mission-screen { min-height: 100svh; --mission-tone: var(--accent); background: var(--bg) }
+.mission-theme-christmas { --mission-tone: #b7d7ed }
+.mission-theme-power { --mission-tone: #ebbd74 }
+.mission-theme-whiteout { --mission-tone: #a9d8e6 }
+.mission-theme-signal { --mission-tone: #acd0a5 }
+.mission-theme-shelter { --mission-tone: #e8be9d }
+.high-contrast .mission-screen { --mission-tone: var(--accent) }
+.mission-nav { display:flex; justify-content:space-between; align-items:center; gap: .75rem; padding:.75rem clamp(.8rem,4vw,3rem); background:var(--surface); border-bottom:1px solid var(--edge) }
+.mission-nav .mission-buttons { margin:0 }
+.mission-catalog-content,.mission-inner { width:min(100%, 88rem); margin-inline:auto; padding:clamp(.85rem,3vw,2rem) }
+.mission-catalog-content h1 { margin:.25rem 0 1.4rem; font-size:clamp(2rem,4vw,3.8rem); line-height:1 }
+.mission-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1rem }
+.mission-card { border:1px solid var(--edge); background:var(--surface); display:grid; grid-template-rows:auto 1fr; min-width:0 }
+.mission-card img { inline-size:100%; aspect-ratio:2.1; object-fit:cover; background:var(--raised) }
+.mission-card-copy { display:grid; grid-template-rows:auto auto 1fr auto; align-items:start; gap:.55rem; padding:1.15rem }
+.mission-card h2 { font-size:1.45rem; line-height:1.15 }
+.mission-card p { color:var(--muted); font-size:.94rem }
+.mission-card small,.mission-banner small,.mission-result small { color:var(--mission-tone); font:.74rem var(--mono); text-transform:uppercase; letter-spacing:.075em }
+.mission-banner { display:flex; align-items:end; justify-content:space-between; gap:1rem; padding:clamp(1.1rem,4vw,3rem) max(clamp(.85rem,3vw,2rem),calc((100vw - 84rem)/2)); min-height:13rem; background-position:center; background-size:cover; border-bottom:1px solid var(--edge) }
+.mission-banner h1 { font-size:clamp(1.85rem,4.6vw,4.2rem); line-height:1; margin:.4rem 0 .65rem; letter-spacing:-.04em }
+.mission-banner p { max-width:42rem; color:#e4ede8; text-shadow:0 1px 3px #000 }
+.mission-clock { flex-shrink:0; color:var(--mission-tone); background:#111c1bea; padding:.55rem .7rem; border:1px solid currentColor; font:700 clamp(.85rem,2vw,1.3rem) var(--mono) }
+.mission-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.6rem),1fr)); border:1px solid var(--edge); background:var(--surface); margin-bottom:1rem }
+.mission-stats div { padding:.65rem .8rem; border:1px solid var(--faint); min-width:0 }
+.mission-stats dt { font-size:.73rem; color:var(--muted) }
+.mission-stats dd { margin-top:.22rem; font:650 1.13rem var(--mono); color:var(--mission-tone) }
+.mission-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(13rem,23%); gap:1rem; align-items:start }
+.mission-workspace,.mission-panel { min-width:0; display:grid; gap:.8rem }
+.mission-panel { padding:clamp(.75rem,2vw,1.2rem); background:var(--surface); border:1px solid var(--edge); align-content:start }
+.mission-panel h2 { font-size:1.12rem }
+.mission-panel h3 { font-size:1rem }
+.mission-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem .7rem }
+.mission-panel-heading small { color:var(--mission-tone) }
+.mission-buttons,.mission-fields { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem }
+.mission-panel .mission-buttons,.mission-card-copy .mission-buttons { margin-top:.2rem }
+.mission-fields label { display:grid; gap:.35rem; min-width:0; color:var(--muted); font-size:.84rem }
+.mission-fields select { min-height:2.75rem; padding:.3rem .6rem; border:1px solid var(--edge); background:var(--raised); color:var(--text); max-width:100% }
+.mission-action-grid,.evidence-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem }
+.mission-action,.evidence-file { display:grid; align-content:start; text-align:left; gap:.35rem; min-height:4.5rem; border:1px solid var(--edge); padding:.75rem; background:var(--raised) }
+.mission-action span,.evidence-file small { color:var(--muted); font-size:.8rem }
+.mission-action:hover:not(:disabled),.evidence-file:hover,[aria-pressed=true]:is(.evidence-file,.resident,.rescue-node,.power-site) { border-color:var(--mission-tone) }
+.mission-history ul { list-style:none; padding:0; display:grid; gap:.7rem }
+.mission-history li { padding:.55rem 0 0 .65rem; border-left:2px solid var(--edge); color:var(--muted); font-size:.86rem }
+.mission-history li:first-child { border-color:var(--mission-tone); color:var(--text) }
+.mission-result { padding:clamp(1rem,4vw,3rem); gap:1rem }
+.mission-result h2 { font-size:clamp(1.55rem,4vw,2.7rem); line-height:1 }
+.mission-result button { justify-self:start }
+.power-buses,.power-chart { display:grid; gap:.55rem }
+.power-buses { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.power-buses > div,.power-column { padding:.6rem; background:var(--bg); border:1px solid var(--edge) }
+.power-buses output { color:var(--mission-tone); font:.8rem var(--mono) }
+.power-buses .overload { border-color:var(--danger) }
+.power-buses .overload output { color:var(--danger) }
+.mission-screen meter { width:100%; accent-color:var(--mission-tone) }
+.power-chart { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.power-column { display:grid; align-content:start; gap:.35rem; border-top:2px solid var(--mission-tone) }
+.power-column:last-child { border-top-color:var(--dim) }
+.power-column h3 { margin:.1rem 0 .25rem; color:var(--muted); font-size:.78rem }
+.power-site { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.3rem; align-items:center; min-height:2.75rem; text-align:left; padding:.3rem; border:1px solid var(--edge); background:var(--raised); font-size:.8rem; overflow-wrap:anywhere }
+.power-site > span { width:.5rem; height:.5rem; border-radius:50%; background:var(--dim) }
+.power-site .site-on { background:var(--green); box-shadow:0 0 .4rem #83e3ba80 }
+.power-site small { color:var(--muted) }
+.rescue-map { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(.4rem,1.2vw,.9rem); padding:.65rem; border:1px solid var(--edge); background:repeating-linear-gradient(0deg,#172725,#172725 1px,#111c1b 1px,#111c1b 19px); isolation:isolate }
+.rescue-cell { display:grid; position:relative }
+.rescue-cell::before,.rescue-cell::after { position:absolute; content:''; background:#4e6a6c; z-index:-1 }
+.road-east::before { top:50%; left:50%; width:calc(50% + 1rem); height:2px }
+.road-south::after { left:50%; top:50%; width:2px; height:calc(50% + 1rem) }
+.rescue-node { min-height:4.35rem; padding:.25rem; display:grid; align-content:center; gap:.15rem; overflow-wrap:anywhere; background:var(--raised); border:1px solid var(--edge); font-size:clamp(.65rem,1vw,.88rem) }
+.rescue-node small,.rescue-node span { font:.65rem var(--mono); color:var(--mission-tone) }
+.rescue-node.fog { background:#151f20; color:var(--muted) }
+.rescue-node.reachable { border-style:dashed; border-color:var(--dim) }
+.rescue-node.here { background:#28474a }
+.rescue-node[aria-pressed=true] { border-style:solid }
+.rescue-route { border-top:1px solid var(--edge); padding-top:.7rem }
+.evidence-file { min-height:3.9rem }
+.evidence-doc { display:grid; gap:.65rem; padding:1rem; background:#232c25; border-left:2px solid var(--mission-tone) }
+.evidence-board,.resident-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem }
+.evidence-board > div,.resident-details > div { background:var(--bg); border:1px solid var(--edge); padding:.75rem; display:grid; align-content:start; gap:.55rem }
+.evidence-board ol,.evidence-board ul,.resident-details ul { padding-inline-start:1.15rem; font-size:.85rem }
+.evidence-board li + li { margin-top:.35rem }
+.evidence-board .text-button { display:block; min-height:1.55rem; padding:0 .25rem }
+.theory-options { color:var(--muted); border:1px solid var(--edge); display:grid; gap:.55rem; margin:0 }
+.theory-options label { display:flex; align-items:center; gap:.4rem; color:var(--text) }
+.resident-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem }
+.resident { min-width:0; display:flex; align-items:center; gap:.5rem; padding:.3rem; text-align:left; background:var(--raised); border:1px solid var(--edge) }
+.resident img { display:block; width:clamp(2.2rem,5vw,4.1rem); aspect-ratio:.86; object-fit:cover; background:var(--edge) }
+.resident span { min-width:0; display:grid; gap:.12rem; overflow-wrap:anywhere }
+.resident small { color:var(--muted) }
+.resident small.warm { color:var(--mission-tone) }
+.resident small.danger { color:var(--danger) }
+.resident-metrics label { font-size:.82rem }
+.shelter-dispute { border-color:var(--mission-tone) }
+@media (max-width: 760px) {
+  .mission-layout { grid-template-columns:minmax(0,1fr) }
+  .mission-banner { align-items:start; flex-direction:column; background-position:65% center }
+  .mission-stats { grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr)) }
+}
+@media (max-width: 430px) {
+  .mission-nav .dispatch-brand { font-size:.9rem; gap:.3rem }
+  .mission-nav .dispatch-brand svg { width:1.5rem }
+  .mission-nav .outline { padding-inline:.45rem; font-size:.75rem }
+  .power-column { padding:.3rem }
+  .resident-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .resident-details,.evidence-board { grid-template-columns:1fr }
+  .rescue-map { padding:.4rem }
+}
+.evidence-links { padding-inline-start:1.15rem; color:var(--mission-tone); font-size:.84rem }
+.rescue-roster { display:flex; flex-wrap:wrap; gap:.45rem 1rem }
+.rescue-roster label { display:flex; align-items:center; gap:.35rem; min-height:2.25rem }
+
+.mission-card-copy { grid-template-rows: none; align-content: start }
+.campaign-entry { margin-top: .5rem }
+.mission-card .campaign-catalog-detail { color: var(--mission-tone); font-size: .79rem }
+.campaign-brief,.campaign-field { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); gap: 1rem; align-items: start }
+.campaign-field { grid-template-columns: minmax(0, 5fr) minmax(16rem, 3fr) }
+.campaign-banner { min-height: 15rem }
+.campaign-contact { display: flex; align-items: start; gap: .75rem }
+.campaign-contact img { object-fit: cover; border: 1px solid var(--edge) }
+.campaign-contact p { color: var(--muted); margin-top: .25rem }
+.campaign-sections { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .8rem }
+.campaign-sections [aria-pressed=true] { border-color: var(--mission-tone); color: var(--mission-tone) }
+.campaign-notice { display: flex; align-items: center; gap: .6rem; padding: .65rem .8rem; border-inline-start: 2px solid var(--danger); background: var(--surface); margin-bottom: .5rem }
+.campaign-map-scroll { overflow: auto; max-height: 33rem; background: var(--bg); border: 1px solid var(--edge) }
+.campaign-map-scroll:focus-visible { outline: 2px solid var(--mission-tone); outline-offset: 2px }
+.campaign-map-sheet { position: relative; aspect-ratio: 1.65; min-height: 18rem; isolation: isolate; background-size: cover; background-position: center }
+.campaign-map-sheet::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #0a161c00 }
+.campaign-map-sheet.night::before { background: #08152166 }
+.campaign-map-sheet.severe::before { box-shadow: inset 0 0 5rem #adc6ce40 }
+.campaign-map-roads { position: absolute; inset: 0; width: 100%; height: 100% }
+.campaign-map-roads line { stroke: var(--mission-tone); stroke-width: 1.5px; vector-effect: non-scaling-stroke; opacity: .8 }
+.campaign-map-roads .hazard { stroke-dasharray: 6 4 }
+.campaign-map-roads .blocked { stroke: var(--danger); stroke-dasharray: 2 6 }
+.campaign-map-point { position: absolute; transform: translate(-50%, -.9rem); display: grid; width: clamp(4.3rem, 16vw, 8rem); padding: 0; align-items: center; justify-items: center; gap: .18rem; min-width: 2.75rem; min-height: 2.75rem; color: var(--text); font-size: clamp(.68rem, 1.25vw, .89rem); overflow-wrap: anywhere }
+.campaign-map-point b { display: grid; place-items: center; background: var(--bg); width: 1.8rem; height: 1.8rem; border: 1px solid var(--mission-tone); color: var(--mission-tone) }
+.campaign-map-point span { background: var(--bg); padding: .15rem .3rem; line-height: 1.2 }
+.campaign-map-point[aria-pressed=true] b,.campaign-map-point.here b { background: var(--mission-tone); color: var(--bg) }
+.campaign-map-point.fog { opacity: .71 }
+.campaign-map-point.fog b { border-style: dashed }
+.campaign-legend { font-size: .8rem }
+.campaign-location-art { width: 100%; height: auto; aspect-ratio: 1.65; object-fit: cover; background: var(--bg); border: 1px solid var(--edge) }
+.campaign-location-art.night { filter: brightness(.68) saturate(.75) }
+.campaign-zone { display: grid; gap: .45rem }
+.campaign-handoff { margin-top: 1rem; grid-template-columns: 1fr auto; align-items: center }
+.campaign-list { display: grid; gap: .55rem; padding-inline-start: 1.4rem }
+.campaign-list svg,.campaign-objectives small { color: var(--mission-tone); vertical-align: middle }
+.campaign-objectives { display: grid; gap: .6rem }
+.campaign-objectives > div { display: grid; gap: .2rem; padding-block-start: .6rem; border-top: 1px solid var(--edge) }
+.campaign-objectives dt { font-weight: 650 }
+.campaign-objectives dd { color: var(--muted) }
+.campaign-objectives small { margin-inline-start: .5rem; font: .78rem var(--mono) }
+.campaign-report { display: grid; gap: .65rem; border-top: 1px solid var(--edge); padding-top: .8rem }
+.campaign-report img { width: 100%; aspect-ratio: 3.25; object-fit: cover }
+@media (max-width: 760px) {
+  .campaign-brief,.campaign-field { grid-template-columns: minmax(0,1fr) }
+  .campaign-handoff { grid-template-columns: 1fr; justify-items: start }
+}
+.campaign-catalog-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: 1.15rem }
+.mission-catalog-content .campaign-catalog-heading h1 { margin-bottom: 0 }
+.campaign-location-scene { position: relative; line-height: 0 }
+.campaign-inspection { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; background: var(--bg); color: var(--mission-tone); border: 1px solid currentColor; border-radius: 2px }
+.campaign-inspection:hover { background: var(--mission-tone); color: var(--bg) }
+.campaign-zone:target { outline: 1px solid var(--mission-tone); outline-offset: .2rem; scroll-margin-block: 1rem }

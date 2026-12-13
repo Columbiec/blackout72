@@ -472,3 +472,29 @@ test('plays both training forks in Russian and preserves an existing draft', asy
   await expect(page.getByTestId('review-transmission')).toHaveText('Изменить решение')
   await expect(page.getByTestId('node-hospital')).toHaveClass(/state-powered/)
 })
+
+for (const [scenario, opening, finale] of [
+  ['hospital', 'Hospital on Backup', 'Handover to the medical teams'],
+  ['water', 'City Without Water', 'Water returned to the district'],
+  ['radio', 'Night Without Radio', 'Command made contact'],
+] as const) {
+  test(`plays the ${scenario} grid scenario through all four sector objectives`, async ({ page }) => {
+    test.setTimeout(180_000)
+    const desk = new Console(page)
+    await page.goto('./')
+    await page.getByTestId('missions').click()
+    await page.getByTestId('grid-scenarios').click()
+    await page.getByTestId('scenario').selectOption(scenario)
+    await page.getByRole('combobox').last().selectOption('normal')
+    await page.getByTestId('new-scenario').click()
+    await expect(page.getByRole('heading', { name: opening, exact: true })).toBeVisible()
+    await expect(page.getByTestId('scenario-objective')).toContainText('0/5')
+    const initial = newGame({ mode: 'campaign', seed: 72, difficulty: 'normal', scenario })
+    const result = await desk.play(initial, 24)
+    expect(result.status).toBe('won')
+    const dialog = page.getByRole('dialog', { name: 'Rescue has arrived' })
+    await expect(dialog).toContainText(finale)
+    await desk.resume()
+    await expect(dialog).toContainText(finale)
+  })
+}

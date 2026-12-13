@@ -1,3 +1,5 @@
+import type { MissionId } from '../missions/core'
+
 export interface AudioSettings {
   music: number
   ambient: number
@@ -5,12 +7,24 @@ export interface AudioSettings {
 }
 export type Signal = 'select' | 'switch' | 'start' | 'repair' | 'warning' | 'fault' | 'turn' | 'radio' | 'win' | 'lose'
 
+const profiles = {
+  christmas: {tone:[48.9,73.4,49],filter:440,noise:.036},
+  power: {tone:[38,57,60],filter:760,noise:.016},
+  whiteout: {tone:[33,49.5,36],filter:580,noise:.09},
+  signal: {tone:[55,82.4,109],filter:2100,noise:.047},
+  shelter: {tone:[41.2,61.7,43.6],filter:320,noise:.027},
+}
+const dispatch = {tone:[43.65,65.4,54.5],filter:1140,noise:.012}
+
 class DispatchAudio {
   private context?: AudioContext
   private music?: GainNode
   private ambient?: GainNode
   private effects?: GainNode
   private noise?: GainNode
+  private filter?: BiquadFilterNode
+  private voices: OscillatorNode[] = []
+  private profile: MissionId | null = null
   private enabled = false
   private settings: AudioSettings = {music: 22, ambient: 35, effects: 60}
 
@@ -19,6 +33,7 @@ class DispatchAudio {
       if (!this.context) {
         this.context = new AudioContext()
         this.build()
+        if (this.profile) this.scene(this.profile)
       }
       this.enabled = true
       void this.context.resume().catch(() => undefined)
@@ -46,6 +61,7 @@ class DispatchAudio {
       instrument.connect(voice)
       voice.connect(destination)
       instrument.start()
+      this.voices.push(instrument)
     }
     const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
     const sample = buffer.getChannelData(0)
@@ -54,6 +70,7 @@ class DispatchAudio {
     ambientNoise.buffer = buffer
     ambientNoise.loop = true
     const filter = context.createBiquadFilter()
+    this.filter = filter
     filter.type = 'lowpass'
     filter.frequency.value = 1140
     this.noise = context.createGain()
@@ -71,8 +88,18 @@ class DispatchAudio {
     this.effects.gain.setTargetAtTime(settings.effects / 100, time, .03)
   }
 
+  scene(id: MissionId | null) {
+    this.profile = id
+    if (!this.context) return
+    const time = this.context.currentTime
+    const profile = id ? profiles[id] : dispatch
+    this.voices.forEach((voice,i) => voice.frequency.setTargetAtTime(profile.tone[i],time,.2))
+    this.filter?.frequency.setTargetAtTime(profile.filter,time,.25)
+    this.noise?.gain.setTargetAtTime(profile.noise,time,.35)
+  }
+
   storm(active: boolean) {
-    if (this.context && this.noise) this.noise.gain.setTargetAtTime(active ? .085 : .012, this.context.currentTime, .35)
+    if (!this.profile && this.context && this.noise) this.noise.gain.setTargetAtTime(active ? .085 : .012, this.context.currentTime, .35)
   }
 
   play(kind: Signal) {

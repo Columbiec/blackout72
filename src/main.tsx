@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import './ui/style.css'
+import './missions/style.css'
 
 class GameBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
   state = {failed: false}

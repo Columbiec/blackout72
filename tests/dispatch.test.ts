@@ -106,3 +106,14 @@ for (const [scenario, routes] of Object.entries(scenarios)) {
     expect(state).toMatchObject({turn:24,status:'won'})
   })
 }
+
+it('records scenario objectives and carries their reward through a round-trip save', () => {
+  let state = newGame({mode:'campaign',seed:72,difficulty:'normal',scenario:'hospital'})
+  while (state.turn < 6 && state.status === 'playing') state = balanceStep(state,'combined')
+  expect(state).toMatchObject({status:'upgrade',scenarioMilestones:1})
+  const restored = importGame(exportGame(state))!
+  const next = selectUpgrade(restored,'efficiency')
+  const withoutReward = selectUpgrade({...restored,scenarioMilestones:0},'efficiency')
+  expect(next.parts).toBe(withoutReward.parts+1)
+  expect(next.scenarioMilestones).toBe(1)
+})

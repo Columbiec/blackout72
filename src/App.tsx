@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { ACHIEVEMENTS, CHAPTERS, CRISES, DIFFICULTIES, UPGRADES } from './content'
 import { balanceStep, STRATEGIES, type Strategy } from './balance'
 import {
@@ -6,12 +6,23 @@ import {
   type Difficulty, type Mode, type Op, type State,
 } from './engine'
 import { clearGame, exportAnalytics, exportGame, importGame, loadGame, readProfile, recordEvent, saveGame } from './storage'
-import { DEMO, SCENARIOS, scenarioIds, type ScenarioId } from './scenarios'
+import { DEMO, isScenario, scenarioOutcome, SCENARIOS, SCENARIO_STORIES, scenarioIds, type ScenarioId } from './scenarios'
 import { dispatchAudio, type AudioSettings, type Signal } from './ui/audio'
 import type { Selection } from './ui/GridMap'
 import { Icon, Logo } from './ui/Icons'
 import { ChoiceEffects, IconButton, nodeName, Operation } from './ui/Operation'
 import { t, type Key, type Language } from './ui/strings'
+import { local, type MissionId } from './missions/core'
+import { MissionCatalog } from './missions/shared'
+import { CampaignView } from './campaigns/CampaignView'
+
+const missionViews = {
+  christmas: lazy(() => import('./missions/ChristmasView')),
+  power: lazy(() => import('./missions/PowerView')),
+  whiteout: lazy(() => import('./missions/WhiteoutView')),
+  signal: lazy(() => import('./missions/SignalView')),
+  shelter: lazy(() => import('./missions/ShelterView')),
+}
 
 type ModalName = 'new'|'settings'|'help'|'achievements'|'about'|'choice'|'upgrade'|'result'|'delete'|'dev'
 interface Preferences extends AudioSettings {
@@ -82,8 +93,8 @@ function Modal({title, onClose, closeLabel, children, wide = false}: {
   </dialog>
 }
 
-function MainMenu({lang, hasSave, onOpen, onContinue, onLanguage, onDemo}: {
-  lang: Language; hasSave: boolean; onOpen: (page: ModalName) => void; onContinue: () => void; onLanguage: () => void; onDemo: () => void
+function MainMenu({lang, hasSave, onOpen, onContinue, onLanguage, onDemo, onMissions}: {
+  lang: Language; hasSave: boolean; onOpen: (page: ModalName) => void; onContinue: () => void; onLanguage: () => void; onDemo: () => void; onMissions: () => void
 }) {
   const text = (key: Key) => t(lang,key)
   return <main className="title-screen" style={{backgroundImage:`url(${keyArt})`}}>
@@ -97,6 +108,7 @@ function MainMenu({lang, hasSave, onOpen, onContinue, onLanguage, onDemo}: {
       <div className="title-actions">
         {hasSave && <button className="primary" data-testid="continue" onClick={onContinue}>{text('continue')}<Icon name="next"/></button>}
         <button className={hasSave ? 'outline' : 'primary'} data-testid="new-game" onClick={() => onOpen('new')}>{text('newGame')}{!hasSave && <Icon name="next"/>}</button>
+        <button className="outline" data-testid="missions" onClick={onMissions}>{local(lang,['Миссии','Missions'])}</button>
       </div>
       <button className="text-button" data-testid="start-demo" onClick={onDemo}>{DEMO.title[lang]} · {text('threeShifts')}</button>
     </div>
@@ -110,9 +122,9 @@ function MainMenu({lang, hasSave, onOpen, onContinue, onLanguage, onDemo}: {
   </main>
 }
 
-function NewOperation({lang, saved, onStart}: {lang: Language; saved: boolean; onStart: (mode: Mode, seed: number, difficulty: Difficulty, scenario?: ScenarioId) => void}) {
+function NewOperation({lang, saved, fromCatalog, onStart}: {lang: Language; saved: boolean; fromCatalog: boolean; onStart: (mode: Mode, seed: number, difficulty: Difficulty, scenario?: ScenarioId) => void}) {
   const text = (key: Key) => t(lang,key)
-  const [mode, setMode] = useState<Mode | 'scenario'>('campaign')
+  const [mode, setMode] = useState<Mode | 'scenario'>(fromCatalog ? 'scenario' : 'campaign')
   const [scenario, setScenario] = useState<ScenarioId>('hospital')
   const [seed, setSeed] = useState(() => String(randomSeed()))
   const [difficulty, setDifficulty] = useState<Difficulty>(saved ? 'normal' : 'easy')
@@ -192,6 +204,17 @@ export default function App() {
     }
   }
   const [inGame, setInGame] = useState(false)
+  const [missionPage,setMissionPage] = useState<{id:MissionId;restart:boolean;campaign?:boolean} | 'catalog' | null>(null)
+  const activeMission = typeof missionPage === 'object' && missionPage ? missionPage.id : null
+  const MissionView = activeMission ? missionViews[activeMission] : null
+  useEffect(() => {
+    if (!activeMission) return
+    dispatchAudio.scene(activeMission)
+    return () => dispatchAudio.scene(null)
+  }, [activeMission])
+  useEffect(() => {
+    window.scrollTo(0,0)
+  }, [missionPage])
   const [modal, setModal] = useState<ModalName | null>(null)
   const [toast, setToast] = useState('')
   const [selection, setSelection] = useState<Selection>()
@@ -451,7 +474,22 @@ export default function App() {
           ...trial, state:trialState, forecast:trialForecast,
         } : undefined} onPreview={preview} onCancelPreview={() => setTrial(undefined)}
         tutorial={tutorial} onTutorial={() => updateOperation(dismissTutorial(state))} onDev={() => setModal('dev')} devEnabled={dev}/>
-      : <MainMenu lang={lang} hasSave={savedRun !== null} onDemo={startDemo} onOpen={setModal} onContinue={continueOperation}
+      : MissionView && missionPage && missionPage !== 'catalog'
+        ? <Suspense fallback={<p role="status">{local(lang,['Загрузка миссии…','Loading mission…'])}</p>}>
+          {missionPage.campaign
+            ? <CampaignView key={missionPage.id} id={missionPage.id} lang={lang} restart={missionPage.restart}
+                back={() => setMissionPage('catalog')} settings={() => setModal('settings')}
+                operation={(campaign, restartCampaign) =>
+                  <MissionView key={campaign.seed} lang={lang} restart={false} campaign={campaign}
+                    restartCampaign={restartCampaign} back={() => setMissionPage('catalog')}
+                    settings={() => setModal('settings')}/>}
+              />
+            : <MissionView key={missionPage.id} lang={lang} restart={missionPage.restart}
+                back={() => setMissionPage('catalog')} settings={() => setModal('settings')}/>}
+        </Suspense>
+      : missionPage === 'catalog'
+        ? <MissionCatalog lang={lang} back={() => setMissionPage(null)} scenarios={() => setModal('new')} open={(id,restart,campaign) => setMissionPage({id,restart,campaign})}/>
+      : <MainMenu lang={lang} onMissions={() => setMissionPage('catalog')} hasSave={savedRun !== null} onDemo={startDemo} onOpen={setModal} onContinue={continueOperation}
         onLanguage={() => changePreference('language',lang==='ru'?'en':'ru')}/>}
 
     {modal && <Modal key={modal} title={text(titles[modal])} closeLabel={text('close')}
@@ -459,7 +497,7 @@ export default function App() {
       onClose={modal==='upgrade'||modal==='result' ? undefined : () => {
         setModal(null)
       }}>
-      {modal==='new' && <NewOperation lang={lang} saved={savedRun !== null} onStart={start}/>}
+      {modal==='new' && <NewOperation lang={lang} saved={savedRun !== null} fromCatalog={missionPage === 'catalog'} onStart={start}/>}
       {modal==='settings' && <div className="settings-form">
         <label className="form-field"><span>{text('language')}</span>
           <select data-testid="language" value={lang} onChange={event => changePreference('language',event.target.value as Language)}>
@@ -474,13 +512,13 @@ export default function App() {
         {(['motion','contrast'] as const).map(key =>
           <label className="check-field" key={key}><input type="checkbox" checked={preferences[key]}
             onChange={event => changePreference(key,event.target.checked)}/>{text(key)}</label>)}
-        <div className="form-actions">
+        {!activeMission && <div className="form-actions">
           <button className="outline" disabled={!savedRun} onClick={() => savedRun && download(exportGame(savedRun),`blackout72-${savedRun.seed}.json`)}>{text('export')}</button>
           <button className="outline" onClick={() => fileInput.current?.click()}>{text('import')}</button>
           <button className="outline" onClick={() => { download(exportAnalytics(), 'blackout72-analytics.json'); setToast(text('analyticsDone')) }}>{text('exportAnalytics')}</button>
           <button className="text-button danger" disabled={!savedRun} onClick={() => setModal('delete')}>{text('delete')}</button>
           <input type="file" accept=".json,application/json" hidden ref={fileInput} onChange={handleImport}/>
-        </div>
+        </div>}
       </div>}
       {modal==='delete' && <div className="modal-copy">
         <p>{text('deletePrompt')}</p>
@@ -580,6 +618,15 @@ export default function App() {
           <div><small>{text('efficiency')}</small><strong>{state.stats.fuel ? (state.stats.energy/state.stats.fuel).toFixed(1) : '—'}</strong></div>
           <div><small>{text('best')} · {DIFFICULTIES[state.difficulty].label[lang]}</small><strong data-testid="difficulty-record">{profile.best[state.difficulty] || '—'}</strong></div>
         </div>
+        {isScenario(state.scenario) && <section className="mission-panel">
+          {state.status === 'won' && <h3>{scenarioOutcome(state.scenario, state.scenarioMilestones ?? 0)[lang]}</h3>}
+          <ol className="campaign-list">{SCENARIO_STORIES[state.scenario].map((objective, chapter) => (
+            <li key={objective.title.en}>{objective.title[lang]} · {
+              (state.scenarioMilestones ?? 0) & (1 << chapter)
+                ? local(lang, ['выполнено', 'complete'])
+                : local(lang, ['не выполнено', 'incomplete'])}</li>
+          ))}</ol>
+        </section>}
         <details><summary>{text('journal')}</summary><ol>{state.decisions.map((entry,i) => <li key={i}>{entry[lang]}</li>)}</ol></details>
         <details><summary>{text('achievements')}</summary><ul>{state.achievements.map(id => <li key={id}>{ACHIEVEMENTS.find(item=>item.id===id)?.title[lang]}</li>)}</ul></details>
         <div className="form-actions">
