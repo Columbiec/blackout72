@@ -2,6 +2,30 @@
 
 Пошаговая стратегия о диспетчерской, которая восстанавливает городскую энергосеть после геомагнитной бури. Один ход — три часа. До прибытия помощи — 24 хода.
 
+[Играть в браузере](https://columbiec.github.io/blackout72/)
+
+## Скриншоты
+
+[![Главное меню BLACKOUT 72](docs/screenshots/menu.jpg)](docs/screenshots/menu.jpg)
+
+Нажмите на снимок, чтобы открыть его в полном размере.
+
+| Пять миссий | Трёхмерная карта города |
+| --- | --- |
+| [![Пять миссий](docs/screenshots/missions.jpg)](docs/screenshots/missions.jpg) | [![Трёхмерная карта города](docs/screenshots/city.jpg)](docs/screenshots/city.jpg) |
+
+| Диспетчерская и входящий вызов | Технический подвал больницы |
+| --- | --- |
+| [![Диспетчерская и входящий вызов](docs/screenshots/dispatch.jpg)](docs/screenshots/dispatch.jpg) | [![Технический подвал больницы](docs/screenshots/hospital.jpg)](docs/screenshots/hospital.jpg) |
+
+| Насосный зал | Головоломка с шестернями |
+| --- | --- |
+| [![Насосный зал](docs/screenshots/water.jpg)](docs/screenshots/water.jpg) | [![Головоломка с шестернями](docs/screenshots/gears.jpg)](docs/screenshots/gears.jpg) |
+
+| Аппаратная станции связи | Площадка радиомачты |
+| --- | --- |
+| [![Аппаратная станции связи](docs/screenshots/radio.jpg)](docs/screenshots/radio.jpg) | [![Площадка радиомачты](docs/screenshots/mast.jpg)](docs/screenshots/mast.jpg) |
+
 ## Запуск
 
 Установите Node.js 24 LTS и выполните команды в каталоге проекта.
@@ -27,7 +51,7 @@ npm run dev
 - «◩» открывает качество графики. Для объёмного изображения нужен WebGL 2. Звук и уменьшение движения настраиваются через «⚙».
 - Новые сценарии используют общий слот операции. Прежние сохранения продолжаются в исходном режиме. Экспортируйте нужную партию через настройки перед заменой.
 
-[Отчёт о проверке](NIGHT_REPORT.md) · [Кадры прохождения](output/playwright/night/index.html)
+[Посмотреть скриншоты](#скриншоты)
 
 ## Миссии
 
