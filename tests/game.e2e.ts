@@ -1,3 +1,4 @@
+import {restore} from './night-path'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { balanceStep, planTurn } from '../src/balance'
@@ -35,6 +36,19 @@ class Console {
 
   async order(op: Op, state?: State) {
     const p = this.page
+    if (state?.scenario && state.scenario !== 'demo') {
+      if(op.type==='choice'){
+        await p.getByTestId('n-incident').click()
+        await p.getByTestId('choice-'+op.index).click()
+      }else{
+        await p.getByTestId('n-city').click()
+        await p.getByTestId('n-list').click()
+        await p.getByTestId(state.lines.some(l=>l.id===op.id)?'n-lines':'n-nodes').click()
+        await p.getByTestId('n-select-'+op.id).click()
+        await p.getByTestId('action-'+op.type).click()
+      }
+      return
+    }
     if (op.type === 'choice') {
       await p.getByTestId('review-transmission').click()
       await p.getByTestId(`choice-${op.index}`).click()
@@ -66,7 +80,7 @@ class Console {
     const f = predict(state)
     await expect(this.page.getByTestId('resource-energy')).toHaveText(`${f.supplied} / ${f.demand}`)
     if (warning) await expect(this.page.getByRole('status')).toContainText(warning)
-    await this.page.getByTestId('commit').click()
+    await this.page.getByTestId(state.scenario && state.scenario !== 'demo'?'n-commit':'commit').click()
     if (state.choice === null) await this.page.getByRole('button', { name: /Leave unanswered/i }).click()
     const after = commit(state)
     await expect(this.page.getByTestId('resource-stability')).toHaveText(`${after.stability}%`)
@@ -80,6 +94,7 @@ class Console {
         await this.page.getByTestId(`install-${id}`).click()
         state = selectUpgrade(state, id)
       } else {
+        if(state.scenario && state.scenario !== 'demo' && state.turn%6===0)await restore(this.page,state.scenario,state.chapter)
         for (const op of winningPlan(state)) {
           await this.order(op, state)
           state = perform(state, op)
@@ -484,7 +499,7 @@ for (const [scenario, opening, finale] of [
     await page.goto('./')
     await page.getByTestId('missions').click()
     await page.getByTestId('grid-scenarios').click()
-    await page.getByTestId('scenario').selectOption(scenario)
+    await page.getByTestId('call-'+scenario).click()
     await page.getByRole('combobox').last().selectOption('normal')
     await page.getByTestId('new-scenario').click()
     await expect(page.getByRole('heading', { name: opening, exact: true })).toBeVisible()
@@ -498,3 +513,23 @@ for (const [scenario, opening, finale] of [
     await expect(dialog).toContainText(finale)
   })
 }
+
+test('keeps an unfinished latch, attachment and language change across reload',async({page})=>{
+  await page.goto('./')
+  const n=(name:string)=>page.getByTestId('n-'+name).click()
+  await page.getByTestId('new-game').click()
+  await page.locator('input[value=scenario]').check()
+  await page.getByTestId('call-hospital').click()
+  await page.getByTestId('new-scenario').click()
+  await page.getByText('Attachment · diagram',{exact:false}).click()
+  await page.getByText('File in journal').click()
+  for(const action of ['mapcall','enter','drawer','part','annex','lever0','lever1','lever2','bag','build','use','install','dial1','finish'])await n(action)
+  await expect(page.getByTestId('n-commit')).toHaveCount(0)
+  await n('settings')
+  await page.getByTestId('language').selectOption('ru')
+  await new Console(page).resume()
+  await expect(page.locator('.n-side')).toContainText('1 / 4')
+  await expect(page.locator('.n-side')).toContainText('царапины')
+  for(const action of ['dial1','dial0','dial2','finish'])await n(action)
+  await expect(page.getByTestId('n-commit')).toBeVisible()
+})

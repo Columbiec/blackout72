@@ -6,7 +6,7 @@ import {
   type Difficulty, type Mode, type Op, type State,
 } from './engine'
 import { clearGame, exportAnalytics, exportGame, importGame, loadGame, readProfile, recordEvent, saveGame } from './storage'
-import { DEMO, isScenario, scenarioOutcome, SCENARIOS, SCENARIO_STORIES, scenarioIds, type ScenarioId } from './scenarios'
+import { DEMO, isScenario, scenarioOutcome, SCENARIO_STORIES, type ScenarioId } from './scenarios'
 import { dispatchAudio, type AudioSettings, type Signal } from './ui/audio'
 import type { Selection } from './ui/GridMap'
 import { Icon, Logo } from './ui/Icons'
@@ -16,6 +16,10 @@ import { local, type MissionId } from './missions/core'
 import { MissionCatalog } from './missions/shared'
 import { CampaignView } from './campaigns/CampaignView'
 
+import { begin } from './night/state'
+import { Handover } from './night/Handover'
+const Calls=lazy(()=>import('./night/Calls'))
+const Night=lazy(()=>import('./night/Night'))
 const missionViews = {
   christmas: lazy(() => import('./missions/ChristmasView')),
   power: lazy(() => import('./missions/PowerView')),
@@ -142,14 +146,7 @@ function NewOperation({lang, saved, fromCatalog, onStart}: {lang: Language; save
         </label>)}
       </div>
     </fieldset>
-    {mode === 'scenario' && <>
-      <label className="form-field"><span>{text('scenario')}</span>
-        <select data-testid="scenario" value={scenario} onChange={event => setScenario(event.target.value as ScenarioId)}>
-          {scenarioIds.map(id => <option key={id} value={id}>{SCENARIOS[id].title[lang]}</option>)}
-        </select>
-      </label>
-      <p className="difficulty-hint">{SCENARIOS[scenario].brief[lang]}</p>
-    </>}
+    {mode==='scenario' && <Suspense fallback={<p>BLACKOUT 72…</p>}><Calls lang={lang} difficulty={difficulty} id={scenario} select={setScenario}/></Suspense>}
     {mode === 'crisis' && <label className="form-field"><span>{text('seed')}</span>
       <div><input inputMode="numeric" value={seed} onChange={event => setSeed(event.target.value)} aria-invalid={!valid}/><button type="button" className="outline" onClick={() => setSeed(String(randomSeed()))}>{text('roll')}</button></div>
     </label>}
@@ -203,6 +200,7 @@ export default function App() {
       setSavedRun(next)
     }
   }
+  const [operationId,setOperationId]=useState(0)
   const [inGame, setInGame] = useState(false)
   const [missionPage,setMissionPage] = useState<{id:MissionId;restart:boolean;campaign?:boolean} | 'catalog' | null>(null)
   const activeMission = typeof missionPage === 'object' && missionPage ? missionPage.id : null
@@ -314,6 +312,7 @@ export default function App() {
   }
 
   function openOperation(next: State) {
+    if(next.night)setOperationId(id=>id+1)
     setState(next)
     setInGame(true)
     setSelection(undefined)
@@ -329,6 +328,7 @@ export default function App() {
 
   function start(mode: Mode, seed: number, difficulty: Difficulty, scenario?: ScenarioId) {
     const next = newGame({mode,seed,difficulty,scenario})
+    if(scenario) next.night=begin()
     if (state) recordEvent('game_restarted',{mode,difficulty})
     sessionStarted.current = performance.now()
     sessionStartedOn.current = Date.now()
@@ -465,15 +465,16 @@ export default function App() {
     ? `${nodeName(state.nodes,threatLine.a,lang)} ↔ ${nodeName(state.nodes,threatLine.b,lang)}`
     : nodeName(state.nodes,threat.target,lang) : ''
 
+  const View = state?.night ? Night : Operation
   return <>
     {inGame && state && forecast
-      ? <Operation state={state} lang={lang} forecast={forecast} selection={selection} setSelection={select} onOp={apply}
+      ? <Suspense fallback={<p>BLACKOUT 72…</p>}><View key={operationId} update={updateOperation} motion={preferences.motion} state={state} lang={lang} forecast={forecast} selection={selection} setSelection={select} onOp={apply}
         onCommit={confirm} onUndo={undoOperation} onSave={() => store(state,true)}
         onMenu={toMenu} onSettings={() => setModal('settings')} onManual={() => setModal('help')} onChoice={accessChoice}
         trial={trial && trialState && trialForecast && trialState !== state ? {
           ...trial, state:trialState, forecast:trialForecast,
         } : undefined} onPreview={preview} onCancelPreview={() => setTrial(undefined)}
-        tutorial={tutorial} onTutorial={() => updateOperation(dismissTutorial(state))} onDev={() => setModal('dev')} devEnabled={dev}/>
+        tutorial={tutorial} onTutorial={() => updateOperation(dismissTutorial(state))} onDev={() => setModal('dev')} devEnabled={dev}/></Suspense>
       : MissionView && missionPage && missionPage !== 'catalog'
         ? <Suspense fallback={<p role="status">{local(lang,['Загрузка миссии…','Loading mission…'])}</p>}>
           {missionPage.campaign
@@ -581,6 +582,7 @@ export default function App() {
           <div><small>{text('trust')}</small><strong>{state.trust}%</strong></div>
           <div><small>{text('accidents')}</small><strong>{state.sectorStats.accidents}</strong></div>
         </div>
+        <Handover state={state} lang={lang}/>
         <p>{text('upgradeIntro')}</p>
         <div className="choice-list">{options(state).map(id => {
           const item = UPGRADES.find(entry => entry.id === id)!
@@ -607,6 +609,7 @@ export default function App() {
         </div>
       </div>}
       {modal==='result' && state && !demo && <div className="result-dialog">
+        <Handover state={state} lang={lang}/>
         {state.reason && <p className="threat-callout"><Icon name="alert"/>{state.reason[lang]}</p>}
         <div className="result-readings">
           <div><small>{text('ranking')}</small><strong>{rating(state)}</strong></div>

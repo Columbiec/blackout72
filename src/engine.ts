@@ -1,3 +1,4 @@
+import {blank} from './night/state'
 import {
   ACHIEVEMENTS,
   CHAPTERS,
@@ -107,6 +108,7 @@ interface Run extends GameSettings {
   }
 }
 export interface State extends Run {
+  night?: import("./night/state").Night
   chapterStart: Run
   undoStack: Run[]
   tutorialDismissed?: boolean
@@ -132,7 +134,8 @@ const maxBattery = (node: NodeSpec, upgrades: string[]) =>
   (node.capacity ?? 5) + (upgrades.includes('battery') ? 3 : 0)
 
 function snapshot(state: Run | State): Run {
-  const { chapterStart, undoStack, tutorialDismissed, ...run } = state as State
+  const { chapterStart, undoStack, tutorialDismissed, night, ...run } = state as State
+  void night
   void chapterStart
   void undoStack
   void tutorialDismissed
@@ -382,7 +385,9 @@ export function requiresChoice(state: State) {
     CRISES[state.crisis].choices.some((_, index) => canChoose(state, index))
 }
 
+export const locked = (state:State) => !!state.night && !state.night.stages[state.chapter].done
 export function perform(state: State, op: Op): State {
+  if (locked(state)) return state
   if (state.status !== 'playing') return state
   const run = snapshot(state)
   const result = () => ({ ...state, ...run, undoStack: [...state.undoStack.slice(-39), snapshot(state)] })
@@ -478,7 +483,9 @@ export const undo = (state: State): State => {
 
 export function retryChapter(state: State): State {
   const start = snapshot(state.chapterStart)
-  return { ...state, ...start, undoStack: [] }
+  const next: State = { ...state, ...start, undoStack: [] }
+  if(state.night) next.night = {history:state.night.history.slice(0,start.turn),seen:start.turn,stages:state.night.stages.map((s,i)=>i===start.chapter?blank():s)}
+  return next
 }
 
 export function demandAfterChoice(node: Node, delta: number, upgrades: string[]) {
@@ -553,6 +560,11 @@ function resolve(state: State) {
     if (hot && state.turn % 2 === 0) hot.protected = true
   }
 
+  if(locked(state)&&isScenario(state.scenario)){
+    const target=SCENARIO_STORIES[state.scenario][state.chapter].site
+    const site=run.nodes.find(n=>n.id===target)
+    if(site)site.damaged=true
+  }
   const network = simulateNetwork(
     { ...state, fuel: run.fuel },
     run.nodes,
@@ -619,6 +631,11 @@ function resolve(state: State) {
   const allServed = network.demand > 0 && network.supplied >= network.demand
   const attrition =
     state.difficulty === 'hard' ? 5 : state.difficulty === 'easy' ? 1 : 2
+  const promise=state.night?.stages[state.chapter].reply
+  if(promise && isScenario(state.scenario)) {
+    const promised=promise===1?SCENARIO_STORIES[state.scenario][state.chapter].site:'housing'
+    if(awake(promised))explain(tr('Диспетчер сдержал обещание','Dispatch kept its promise'),1)
+  }
   explain(tr('Давление смены', 'Shift pressure'), -attrition)
   explain(tr('Критические службы работают', 'Critical services powered'), critical ? 2 : 0)
   explain(tr('Весь спрос покрыт', 'All demand met'), allServed ? 1 : 0)
@@ -729,7 +746,7 @@ export function trainingStartupPending(state: State, forecast: Forecast) {
 }
 
 export function commit(state: State): State {
-  if (state.status !== 'playing' || requiresChoice(state)) return state
+  if (locked(state) || state.status !== 'playing' || requiresChoice(state)) return state
   const { run, forecast, shielded, selected } = resolve(state)
   if (trainingStartupPending(state, forecast)) return state
   const awake = (id: string) => forecast.powered.includes(id)
@@ -801,7 +818,9 @@ export function commit(state: State): State {
     run.choice = null
     run.actions = phaseActions(run, run.turn)
   }
-  return { ...state, ...run, undoStack: [] }
+  const next:State = { ...state, ...run, undoStack: [] }
+  if(state.night)next.night={...state.night,history:[...state.night.history,forecast.powered]}
+  return next
 }
 
 export function options(state: State): string[] {

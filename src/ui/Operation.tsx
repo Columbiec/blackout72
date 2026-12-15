@@ -17,7 +17,7 @@ export function nodeName(nodes: Node[], id: string, lang: Language) {
   return nodes.find(node => node.id === id)?.name[lang] ?? id
 }
 
-function lineName(line: Line, nodes: Node[], lang: Language) {
+export function lineName(line: Line, nodes: Node[], lang: Language) {
   return `${nodeName(nodes, line.a, lang)} ↔ ${nodeName(nodes, line.b, lang)}`
 }
 
@@ -55,7 +55,7 @@ interface Trial {
   forecast: Forecast
 }
 
-interface OperationProps {
+export interface OperationProps {
   state: State
   lang: Language
   forecast: Forecast
@@ -108,7 +108,7 @@ function OperationButton({state, op, label, icon, cost, onOp, onPreview, preview
     onClick={() => onPreview(op,label)}><Icon name="signal"/></button></div>
 }
 
-function Inspect({state, forecast, selection, lang, onOp, onPreview, trial, locate}: Pick<OperationProps, 'state'|'forecast'|'selection'|'lang'|'onOp'|'onPreview'|'trial'> & {
+export function Inspect({state, forecast, selection, lang, onOp, onPreview, trial, locate}: Pick<OperationProps, 'state'|'forecast'|'selection'|'lang'|'onOp'|'onPreview'|'trial'> & {
   locate: (item: Selection) => void
 }) {
   const text = (key: Key) => t(lang, key)
@@ -327,7 +327,7 @@ export function ChoiceEffects({choice, state, planned, lang}: {choice: Choice; s
   return <>{rows.map(row => <small key={row}>{row}</small>)}</>
 }
 
-function compareForecast(state: State, forecast: Forecast, trial?: Trial) {
+export function compareForecast(state: State, forecast: Forecast, trial?: Trial) {
   if (!trial) return { nodes: [], lines: [] }
   const next = trial.forecast
   return {
@@ -348,7 +348,7 @@ function compareForecast(state: State, forecast: Forecast, trial?: Trial) {
   }
 }
 
-function ForecastComparison({state, forecast, trial, lang, changes, locate, apply, close}: {
+export function ForecastComparison({state, forecast, trial, lang, changes, locate, apply, close}: {
   state: State; forecast: Forecast; trial: Trial; lang: Language
   changes: ReturnType<typeof compareForecast>; locate: (item: Selection) => void
   apply: () => void; close: () => void

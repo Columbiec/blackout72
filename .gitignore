@@ -4,3 +4,11 @@ playwright-report/
 test-results/
 .DS_Store
 *.local
+
+# Night mode test artifacts (Dec 13, not part of final deliverables)
+output/playwright/night/
+src/night/
+tests/night-path.ts
+tests/night.test.ts
+public/media/night/
+NIGHT_REPORT.md

@@ -102,6 +102,21 @@ class DispatchAudio {
     if (!this.profile && this.context && this.noise) this.noise.gain.setTargetAtTime(active ? .085 : .012, this.context.currentTime, .35)
   }
 
+  mechanical(hz:number, pan=0, duration=.16, ambient=false) {
+    const c=this.context,out=ambient?this.ambient:this.effects
+    if(!this.enabled||!c||!out)return
+    const osc=c.createOscillator(),gain=c.createGain(),stereo=c.createStereoPanner()
+    stereo.pan.value=pan
+    osc.type=hz<200?'sawtooth':'sine'
+    osc.frequency.value=hz
+    osc.frequency.exponentialRampToValueAtTime(hz*(ambient?1.42:.58),c.currentTime+duration)
+    gain.gain.value=ambient?.035:.105
+    gain.gain.exponentialRampToValueAtTime(.0001,c.currentTime+duration)
+    osc.connect(gain).connect(stereo).connect(out)
+    osc.start()
+    osc.stop(c.currentTime+duration)
+  }
+
   play(kind: Signal) {
     if (!this.enabled || !this.context || !this.effects) return
     const sequence: Record<Signal, number[]> = {

@@ -1,3 +1,4 @@
+import {validNight,type Night} from './night/state'
 import { isScenario } from './scenarios'
 import { CHAPTERS, ACHIEVEMENTS, CRISES, UPGRADES } from './content'
 import { rating, type State } from './engine'
@@ -199,6 +200,7 @@ export function importGame(raw: string): State | null {
   const state = envelope.state
   if (
     !validRun(state) ||
+    (state.night!==undefined && (!isScenario(state.scenario)||!validNight(state.night as Night,Number(state.turn),state.scenario))) ||
     !validRun(state.chapterStart) ||
     (state.tutorialDismissed !== undefined && typeof state.tutorialDismissed !== 'boolean') ||
     !Array.isArray(state.undoStack) ||
